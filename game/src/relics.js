@@ -14,6 +14,10 @@ export const RELIC_LIBRARY = [
   { id: 'energy-core', name: 'Energy Core', icon: 'bolt', text: '+1 Energy every turn. Foes hit 10% harder.', hook: 'energy', amt: 1 },
   { id: 'lucky-coin', name: 'Lucky Coin', icon: 'coin', text: 'Card rewards are likelier to be rare.', hook: 'rareBoost', amt: 12 },
   { id: 'iron-skin', name: 'Iron Skin', icon: 'shield', text: 'Start each combat with 8 Block.', hook: 'combatBlock', amt: 8 },
+  { id: 'combo-bell', name: 'Combo Bell', icon: 'bolt', text: 'Every 4th card you play each turn, draw 1.', hook: 'comboDraw', amt: 1 },
+  { id: 'mirror-shard', name: 'Mirror Shard', icon: 'mirror', text: 'PERFECT BLOCK also draws 1 card.', hook: 'perfectDraw', amt: 1 },
+  { id: 'plague-censer', name: 'Plague Censer', icon: 'spore', text: 'All foes start combat with 3 Poison.', hook: 'venomStart', amt: 3 },
+  { id: 'warding-sigil', name: 'Warding Sigil', icon: 'eye', text: 'Curses in your hand do not sting.', hook: 'curseWard', amt: 1 },
 ];
 
 export const RELICS_BY_ID = Object.fromEntries(RELIC_LIBRARY.map((r) => [r.id, r]));
@@ -30,6 +34,8 @@ export const POTION_LIBRARY = [
   { id: 'poison', name: 'Venom Flask', icon: 'flask', text: 'Apply 9 Poison to an enemy.', fx: { poison: 9 }, target: true },
   { id: 'heal', name: 'Elixir', icon: 'heart', text: 'Heal 14 HP.', fx: { heal: 14 } },
   { id: 'energy', name: 'Spark Draught', icon: 'bolt', text: 'Gain 2 Energy and draw 2.', fx: { energy: 2, draw: 2 } },
+  { id: 'storm', name: 'Storm Flask', icon: 'arc', text: 'Deal 12 damage to ALL foes.', fx: { dmg: 12, aoe: 1 } },
+  { id: 'moon', name: 'Moonwater', icon: 'moon', text: 'Gain 2 Dexterity and 10 Block.', fx: { dex: 2, block: 10 } },
 ];
 
 export const POTIONS_BY_ID = Object.fromEntries(POTION_LIBRARY.map((p) => [p.id, p]));
@@ -43,4 +49,8 @@ export const ACHIEVEMENTS = [
   { id: 'rich', name: 'Dragon Hoard', text: 'Hold 300 gold at once.' },
   { id: 'tyrant-fall', name: 'Tyrantfall', text: 'Defeat the Ember Tyrant.' },
   { id: 'inferno-clear', name: 'Through the Fire', text: 'Clear the game on Inferno.' },
+  { id: 'combo-5', name: 'Chain Reaction', text: 'Play 5 cards in one turn.' },
+  { id: 'perfect-3', name: 'Untouchable Wall', text: 'Perfect-block 3 times in one combat.' },
+  { id: 'witch-win', name: 'Ashes to Ashes', text: 'Win a run as the Ash Witch.' },
+  { id: 'daily-clear', name: 'Daily Devotion', text: 'Clear a Daily Challenge.' },
 ];

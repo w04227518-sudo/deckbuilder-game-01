@@ -1,10 +1,12 @@
-// Emberfall Descent v2 — game flow and input. Screens: poster title → map →
-// rooms (combat / rest / shop / event) → rewards → the Ember Tyrant.
+// Emberfall Descent v3 — game flow and input. Screens: poster title (two
+// heroes, daily challenge, card codex) → map → rooms (combat / rest / shop /
+// event) → rewards → the Ember Tyrant → Hall of Embers leaderboard.
 // Mouse + keyboard throughout; the run auto-saves to localStorage.
 
 import { makeRng, seedFromQuery } from './random.js';
 import {
   starterDeck, rollCardRewards, resolveCard, cardNeedsTarget, makeCardInstance,
+  HEROES, CURSE_IDS,
 } from './cards.js';
 import { encounterFor } from './enemies.js';
 import { rollRelic, POTION_LIBRARY, POTIONS_BY_ID, ACHIEVEMENTS } from './relics.js';
@@ -20,20 +22,42 @@ import { buildShot } from './shots.js';
 const stage = document.getElementById('stage');
 const fxLayer = document.getElementById('fx');
 const toastEl = document.getElementById('toast');
-const SAVE_KEY = 'emberfall-descent-v2-save';
+const SAVE_KEY = 'emberfall-descent-v3-save';
 const ACH_KEY = 'emberfall-descent-achievements';
+const BEST_KEY = 'emberfall-descent-best-runs';
 
 export const G = {
   screen: 'title', run: null, combat: null, rng: makeRng(1),
   selCard: null, armedPotion: null, reward: null, shop: null, event: null,
   pickMode: null, pickReturn: null, deckReturn: null, msg: '',
   muted: false, hasSave: false, achGot: new Set(), busy: false,
+  heroSel: 'knight', bestRuns: [],
 };
 
 try {
   G.achGot = new Set(JSON.parse(localStorage.getItem(ACH_KEY) || '[]'));
   G.hasSave = !!localStorage.getItem(SAVE_KEY);
+  G.bestRuns = JSON.parse(localStorage.getItem(BEST_KEY) || '[]');
 } catch { /* storage unavailable: play session-only */ }
+
+export function recordRun(won) {
+  const run = G.run;
+  if (!run || run.recorded) return;
+  run.recorded = true;
+  const s = run.stats;
+  const score = Math.max(0, Math.round(
+    s.kills * 120 + s.elites * 400 + run.floor * 150 + run.gold
+    + (won ? 2000 + run.hp * 12 : 0)
+    + (run.diff === 'inferno' ? 800 : run.diff === 'blaze' ? 350 : 0)
+    + (run.daily ? 500 : 0)));
+  const entry = {
+    score, hero: run.hero || 'knight', diff: run.diff, daily: !!run.daily,
+    won, floor: Math.min(run.floor, 13),
+    date: new Date().toISOString().slice(0, 10),
+  };
+  G.bestRuns = [...G.bestRuns, entry].sort((a, b) => b.score - a.score).slice(0, 10);
+  try { localStorage.setItem(BEST_KEY, JSON.stringify(G.bestRuns)); } catch { /* ignore */ }
+}
 
 function draw() {
   stage.innerHTML = render(G);
@@ -70,12 +94,14 @@ function clearSave() {
   G.hasSave = false;
 }
 
-export function newRun(diff, seed) {
+export function newRun(diff, seed, hero = G.heroSel || 'knight', daily = false) {
   G.rng = makeRng(seed);
+  const heroDef = HEROES[hero] || HEROES.knight;
   G.run = {
-    hp: 72, maxHp: 72, gold: 99, deck: starterDeck(), relics: [], potions: [],
+    hp: heroDef.hp, maxHp: heroDef.hp, gold: 99,
+    deck: starterDeck(hero), relics: [], potions: [],
     floor: 1, map: generateMap(G.rng), currentNode: null, diff, seed,
-    revived: false,
+    hero, daily, revived: false, recorded: false,
     stats: { kills: 0, elites: 0, cardsPlayed: 0, turns: 0 },
   };
   G.combat = null;
@@ -187,6 +213,9 @@ function combatWon() {
   if (kind === 'boss') {
     award('tyrant-fall');
     if (run.diff === 'inferno') award('inferno-clear');
+    if (run.hero === 'witch') award('witch-win');
+    if (run.daily) award('daily-clear');
+    recordRun(true);
     G.screen = 'victory';
     clearSave();
     draw();
@@ -215,6 +244,7 @@ function combatWon() {
 }
 
 function combatLost() {
+  recordRun(false);
   G.screen = 'defeat';
   clearSave();
   draw();
@@ -305,7 +335,8 @@ function playLog() {
       sfx('heal');
     } else if (e.type === 'enrage') {
       floatText(e.target, 'ENRAGED!', 'bad big');
-      toast('The Ember Tyrant enrages: +3 Strength!');
+      burst(e.target, '#e23b2e', 34);
+      toast('PHASE TWO: the Tyrant enrages — +3 Strength, slag armor, burning thorns!');
       sfx('bigHit');
     } else if (e.type === 'revive') {
       floatText('player', 'REBORN!', 'good big');
@@ -316,9 +347,27 @@ function playLog() {
     } else if (e.type === 'hex') {
       floatText('player', 'Hexed!', 'bad');
       sfx('poison');
+    } else if (e.type === 'perfect') {
+      floatText('player', 'PERFECT BLOCK!', 'good big');
+      burst('player', '#7be3ae', 26);
+      const arena = document.getElementById('arena');
+      if (arena) { arena.classList.add('perfect-flash'); setTimeout(() => arena.classList.remove('perfect-flash'), 500); }
+      sfx('achieve');
+    } else if (e.type === 'perfectEnergy') {
+      floatText('player', '+1 Energy', 'good');
+    } else if (e.type === 'curse') {
+      floatText('player', e.card + ' stings!', 'bad');
+      sfx('poison');
+    } else if (e.type === 'gold') {
+      floatText('player', `+${e.amt} gold`, 'good');
+      sfx('gold');
+    } else if (e.type === 'comboDraw') {
+      floatText('player', 'COMBO! Draw 1', 'good');
     }
   }
   if (G.combat && maxPoisonOnFoe(G.combat) >= 20) award('poisoner');
+  if (G.combat && G.combat.bestCombo >= 5) award('combo-5');
+  if (G.combat && G.combat.perfectBlocks >= 3) award('perfect-3');
 }
 
 function afterCombatAction() {
@@ -336,6 +385,7 @@ function tryPlayCard(idx, targetUid) {
   const inst = G.combat.hand[idx];
   if (!inst) return;
   const card = resolveCard(inst);
+  if (card.type === 'curse') { toast('Curses are unplayable — purge it at a shrine'); return; }
   if (card.cost > G.combat.energy) { toast('Not enough energy'); return; }
   if (cardNeedsTarget(card) && !targetUid) {
     G.selCard = idx;
@@ -374,6 +424,13 @@ function applyEventFx(fx) {
     for (const c of rollCardRewards(G.rng, fx.randomCards)) run.deck.push(c);
     notes.push(`+${fx.randomCards} cards`);
   }
+  if (fx.curse) {
+    for (let i = 0; i < fx.curse; i++) {
+      const curse = makeCardInstance(G.rng.pick(CURSE_IDS));
+      run.deck.push(curse);
+      notes.push(`cursed: ${resolveCard(curse).name}`);
+    }
+  }
   if (fx.upgradeRandom) {
     for (let i = 0; i < fx.upgradeRandom; i++) {
       const plain = run.deck.filter((c) => !c.up);
@@ -401,7 +458,20 @@ function applyEventFx(fx) {
 }
 
 const actions = {
-  start(el) { sfx('click'); newRun(el.dataset.diff || 'ember', seedFromQuery()); },
+  hero(el) {
+    G.heroSel = el.dataset.id || 'knight';
+    sfx('click');
+    draw();
+  },
+  start(el) { sfx('click'); newRun(el.dataset.diff || 'ember', seedFromQuery(), G.heroSel, false); },
+  daily() {
+    sfx('click');
+    const now = new Date();
+    const seed = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+    newRun('blaze', seed, G.heroSel, true);
+    toast('Daily Challenge: same mountain for everyone today');
+  },
+  codex() { G.screen = 'codex'; sfx('click'); draw(); },
   continue() {
     try {
       const data = JSON.parse(localStorage.getItem(SAVE_KEY));
@@ -416,7 +486,10 @@ const actions = {
     } catch { /* fall through */ }
     toast('No saved run found');
   },
-  again() { newRun(G.run ? G.run.diff : 'ember', Math.floor(Math.random() * 1e9)); },
+  again() {
+    newRun(G.run ? G.run.diff : 'ember', Math.floor(Math.random() * 1e9),
+      G.run ? G.run.hero : G.heroSel, false);
+  },
   title() { G.screen = 'title'; G.run = null; G.combat = null; draw(); },
   sound() {
     G.muted = !G.muted;

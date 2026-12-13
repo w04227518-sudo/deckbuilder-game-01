@@ -1,4 +1,4 @@
-/* Emberfall Descent v2 — poster title, ember cavern, big legible type. */
+/* Emberfall Descent v3 — poster title, ember rain, two heroes, combo meter. */
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -338,8 +338,96 @@ button { font-family: inherit; cursor: pointer; }
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+/* ---------- v3: ember rain, heroes, combo, codex, leaderboard ---------- */
+.ember-rain { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ember-dot {
+  position: absolute; bottom: -12px; width: 6px; height: 6px; border-radius: 50%;
+  background: radial-gradient(circle, #ffd76a, #e25822);
+  box-shadow: 0 0 12px 3px rgba(255, 150, 60, .55);
+  animation: emberRise linear infinite; opacity: 0;
+}
+@keyframes emberRise {
+  0% { transform: translateY(0) translateX(0) scale(1); opacity: 0; }
+  12% { opacity: .95; }
+  70% { opacity: .7; }
+  100% { transform: translateY(-92vh) translateX(46px) scale(.35); opacity: 0; }
+}
+.poster h1 { font-size: 92px; animation: titleGlow 3.2s ease-in-out infinite alternate; }
+@keyframes titleGlow {
+  from { filter: drop-shadow(0 0 6px rgba(255, 140, 50, .25)); }
+  to { filter: drop-shadow(0 0 26px rgba(255, 110, 40, .55)); }
+}
+.hero-row { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin: 14px auto 4px; }
+.hero-card {
+  width: 252px; border-radius: 20px; padding: 14px 16px 16px; text-align: center;
+  background: linear-gradient(180deg, rgba(58, 34, 18, .92), rgba(32, 18, 10, .95));
+  border: 2px solid #5a3a20; color: #f3e7d3; position: relative;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+button.hero-card:hover { transform: translateY(-4px); border-color: #ffb84d; }
+.hero-card.selected {
+  border-color: #ffd76a; box-shadow: 0 0 34px rgba(255, 180, 80, .4);
+  background: linear-gradient(180deg, rgba(84, 46, 20, .95), rgba(40, 22, 12, .97));
+}
+.hero-card h3 { margin: 4px 0 4px; font-size: 22px; color: #ffe1a8; }
+.hero-card p { margin: 0 0 10px; font-size: 14.5px; color: #d9c4a3; line-height: 1.45; min-height: 42px; }
+.hero-pick-art { width: 148px; height: 148px; filter: drop-shadow(0 14px 20px rgba(0,0,0,.55)); }
+.hero-pick-tag {
+  display: inline-block; font-size: 13px; font-weight: 900; letter-spacing: 1.5px;
+  border: 1px solid #6b4426; border-radius: 999px; padding: 4px 14px; color: #cbb28c;
+}
+.hero-card.selected .hero-pick-tag { background: #ffb84d; color: #4a1c05; border-color: #ffe9b8; }
+.foe-tag { color: #ffb3a8; border-color: #c0392b; }
+.daily-card { border-color: #a8742c; background: linear-gradient(180deg, #3d2a10, #281a08); }
+.combo-meter {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 42px; font-weight: 900; color: #ffb84d; letter-spacing: .5px; font-size: 15px;
+  flex-wrap: nowrap; white-space: nowrap;
+}
+.combo-label { flex: none; }
+.combo-pip {
+  width: 11px; height: 11px; border-radius: 50%; border: 2px solid #6b4426;
+  background: #241408; transition: all .15s ease; flex: none;
+}
+.combo-pip.lit {
+  background: radial-gradient(circle at 35% 30%, #ffe9b8, #e25822);
+  border-color: #ffd76a; box-shadow: 0 0 14px rgba(255, 150, 60, .8); transform: scale(1.2);
+}
+.perfect-tag {
+  color: #7be3ae; border: 1px solid #3f9d74; border-radius: 999px;
+  padding: 2px 7px; font-size: 11px; flex: none;
+  animation: bob .6s ease-in-out infinite alternate;
+}
+.arena.perfect-flash { animation: perfectFlash .5s ease; }
+@keyframes perfectFlash {
+  0% { box-shadow: inset 0 0 0 3px #7be3ae, 0 0 60px rgba(123, 227, 174, .65); }
+  100% { box-shadow: none; }
+}
+.card.curse {
+  background: linear-gradient(180deg, #2c2c34, #17171d 60%, #0e0e12);
+  border-color: #55555f; color: #b8b8c4;
+}
+.card.curse .cost { background: radial-gradient(circle at 35% 30%, #8a8a96, #3c3c46); border-color: #55555f; color: #e8e8f0; }
+.card.curse .type-line { color: #ff8a7a; }
+.codex-head { text-align: center; letter-spacing: 4px; color: #ffb84d; margin: 30px 0 4px; font-size: 24px; }
+.leaderboard {
+  max-width: 760px; margin: 24px auto 6px; padding: 18px 22px; border-radius: 18px;
+  background: linear-gradient(180deg, rgba(52,30,18,.92), rgba(34,19,12,.94));
+  border: 1px solid #a8742c; box-shadow: 0 18px 44px rgba(0,0,0,.5);
+}
+.leaderboard h3 { margin: 0 0 12px; color: #ffd76a; font-size: 22px; }
+.leaderboard table { width: 100%; border-collapse: collapse; font-size: 16px; }
+.leaderboard th { color: #cbb28c; text-align: left; padding: 6px 8px; letter-spacing: 1px; font-size: 13px; }
+.leaderboard td { padding: 8px; border-top: 1px solid #4a2c1c; color: #f3e7d3; }
+.leaderboard tr.lb-you td { background: rgba(255, 184, 77, .14); color: #ffe9b8; font-weight: 800; }
+
 @media (max-width: 900px) {
   .poster h1 { font-size: 56px; }
   .fighters { flex-wrap: wrap; justify-content: center; }
   .card { width: 148px; }
+  .hero-card { width: 46vw; min-width: 210px; }
+  .hand-zone { flex-wrap: wrap; justify-content: center; }
+  .combat-head { flex-direction: column; gap: 4px; }
+  .end-screen h2 { font-size: 52px; }
+  .leaderboard { overflow-x: auto; }
 }

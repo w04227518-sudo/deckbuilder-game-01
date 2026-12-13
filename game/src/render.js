@@ -2,7 +2,7 @@
 // title, map, combat, reward, rest, shop, event, deck viewer, victory,
 // defeat. Buttons carry data-action; main.js owns all state transitions.
 
-import { resolveCard, cardNeedsTarget } from './cards.js';
+import { resolveCard, cardNeedsTarget, CARD_LIBRARY, HEROES, makeCardInstance } from './cards.js';
 import { intentText } from './combat.js';
 import { icon, creature } from './icons.js';
 import { POTIONS_BY_ID, ACHIEVEMENTS } from './relics.js';
@@ -23,6 +23,7 @@ export function topBar(G) {
   }).join('');
   return `<div class="topbar">
     <span class="brand">${icon('flame', 20, '#ffb84d')} Emberfall Descent</span>
+    <span class="stat">${run.hero === 'witch' ? '🌙 Ash Witch' : '🔥 Ember Knight'}${run.daily ? ' · ★ Daily' : ''}</span>
     <span class="stat">${icon('heart', 17, '#ff8a7a')} <span class="hp-now"><b>${run.hp}</b></span> / ${run.maxHp} HP</span>
     <span class="stat">${icon('coin', 17, '#ffd76a')} <b>${run.gold}</b> gold</span>
     <span class="stat">Floor <b>${Math.min(run.floor, FLOORS + 1)}</b> / ${FLOORS + 1}</span>
@@ -53,7 +54,7 @@ export function cardHtml(inst, opts = {}) {
 }
 
 const DIFFS = [
-  { id: 'ember', name: 'Ember', text: 'The intended descent. 72 HP, fair foes, the Tyrant awaits.' },
+  { id: 'ember', name: 'Ember', text: 'The intended descent. Fair foes, the Tyrant awaits.' },
   { id: 'blaze', name: 'Blaze', text: 'Tougher foes on every floor. Richer pride, same Tyrant.' },
   { id: 'inferno', name: 'Inferno', text: 'The toughest foes, hitting harder still. For legends.' },
 ];
@@ -61,35 +62,67 @@ const DIFFS = [
 export function titleScreen(G) {
   const ach = ACHIEVEMENTS.map((a) =>
     `<span class="ach${G.achGot.has(a.id) ? ' got' : ''}" title="${esc(a.text)}">${G.achGot.has(a.id) ? '★' : '☆'} ${esc(a.name)}</span>`).join('');
+  const sel = G.heroSel || 'knight';
+  const heroCards = Object.values(HEROES).map((h) => `
+    <button class="hero-card${sel === h.id ? ' selected' : ''}" data-action="hero" data-id="${h.id}">
+      ${creature(h.art, h.hue, 'hero-pick-art')}
+      <h3>${esc(h.name.replace('the ', 'The '))}</h3>
+      <p>${esc(h.blurb)}</p>
+      <span class="hero-pick-tag">${sel === h.id ? '★ CHOSEN' : 'Click to choose'}</span>
+    </button>`).join('');
+  const embers = Array.from({ length: 26 }, (_, i) =>
+    `<span class="ember-dot" style="left:${(i * 37) % 100}%;animation-delay:${(i % 9) * 0.7}s;animation-duration:${5 + (i % 5)}s"></span>`).join('');
   return `<div class="poster">
-    <div class="kicker">A roguelike deckbuilder</div>
+    <div class="ember-rain" aria-hidden="true">${embers}</div>
+    <div class="kicker">A roguelike deckbuilder · two heroes · daily challenge</div>
     <h1>EMBERFALL<br>DESCENT</h1>
-    <p class="tagline">Twelve floors down, a furnace god is waiting. Forge a deck of
-    <b>40 cards</b>, stack Poison, Strength and Thorns, and topple <b>the Ember Tyrant</b>.</p>
-    <div class="poster-heroes">
-      ${creature('queen', '#c9a227', 'hero-side')}
-      ${creature('hero', '#44506b', 'hero-main')}
-      ${creature('tyrant', '#e23b2e', 'hero-side')}
+    <p class="tagline">Twelve floors down, a furnace god is waiting. Forge a deck from
+    <b>58 cards</b>, chain <b>COMBOS</b>, land <b>PERFECT BLOCKS</b>, dodge curses —
+    and topple <b>the Ember Tyrant</b>.</p>
+    <div class="hero-row">${heroCards}
+      <div class="hero-card tyrant-card">${creature('tyrant', '#e23b2e', 'hero-pick-art')}
+        <h3>The Ember Tyrant</h3>
+        <p>168 HP. Enrages at half health: +3 Strength, slag armor, burning thorns.</p>
+        <span class="hero-pick-tag foe-tag">THE BOSS</span></div>
     </div>
     <div class="diff-row">
       ${DIFFS.map((d) => `<button class="diff-card" data-action="start" data-diff="${d.id}">
         <h3>${icon('flame', 19, '#ffb84d')} ${d.name}</h3><p>${d.text}</p></button>`).join('')}
+      <button class="diff-card daily-card" data-action="daily">
+        <h3>${icon('star', 19, '#ffd76a')} Daily Challenge</h3>
+        <p>Today's seeded descent. Same map for everyone — foes hit with +1 Strength.</p></button>
     </div>
     ${G.hasSave ? `<button class="big-btn" data-action="continue">Continue your descent</button>` : ''}
+    <button class="ghost-btn" data-action="codex">${icon('book', 18)} Card Codex (58)</button>
     <div class="feature-strip">
-      <span class="feature"><b>40</b> cards</span>
-      <span class="feature"><b>14</b> foes + boss</span>
-      <span class="feature"><b>12</b> relics</span>
-      <span class="feature"><b>6</b> potions</span>
-      <span class="feature"><b>8</b> events</span>
-      <span class="feature"><b>3</b> difficulties</span>
+      <span class="feature"><b>58</b> cards + curses</span>
+      <span class="feature"><b>2</b> heroes</span>
+      <span class="feature"><b>16</b> foes + boss</span>
+      <span class="feature"><b>16</b> relics</span>
+      <span class="feature"><b>8</b> potions</span>
+      <span class="feature"><b>12</b> events</span>
+      <span class="feature"><b>12</b> achievements</span>
     </div>
     <p class="howto">Click a glowing room to descend. In combat, click a card (or press
-    <b>1–9</b>), then click a target. The badge above each enemy shows its exact next move —
-    block the big hits, poison through armor, and never let the cultist finish chanting.
-    <b>Space</b> ends your turn. Your run auto-saves after every room.</p>
+    <b>1–9</b>), then click a target. Chain cards to build your <b>COMBO</b>; swallow a whole
+    attack with Block for a <b>PERFECT BLOCK</b> (+1 Energy next turn, arms Riposte).
+    The badge above each enemy shows its exact next move. <b>Space</b> ends your turn.
+    Your run auto-saves after every room.</p>
     <div class="ach-grid">${ach}</div>
   </div>`;
+}
+
+export function codexScreen(G) {
+  const groups = ['common', 'uncommon', 'rare', 'curse'].map((rarity) => {
+    const cards = CARD_LIBRARY.filter((c) => c.rarity === rarity)
+      .map((c) => cardHtml(makeCardInstance(c.id))).join('');
+    return `<h3 class="codex-head">${rarity.toUpperCase()} (${CARD_LIBRARY.filter((c) => c.rarity === rarity).length})</h3>
+      <div class="deck-grid">${cards}</div>`;
+  }).join('');
+  return `<div class="screen-head"><h2>Card Codex</h2>
+  <p>All 58 cards — every one upgradeable at a shrine. Curses are unplayable: purge them or suffer.</p></div>
+  ${groups}
+  <div class="center-actions"><button class="big-btn" data-action="title">Back to title</button></div>`;
 }
 
 const NODE_STYLE = {
@@ -202,15 +235,19 @@ export function combatScreen(G) {
     </div>`;
   }).join('');
   const heroPct = Math.max(0, Math.round((run.hp / run.maxHp) * 100));
+  const heroDef = HEROES[run.hero] || HEROES.knight;
   const hand = combat.hand.map((inst, i) => {
     const card = resolveCard(inst);
+    const curse = card.type === 'curse';
     return cardHtml(inst, {
-      action: 'card', idx: i, keyHint: i + 1,
-      playable: card.cost <= combat.energy,
-      unaffordable: card.cost > combat.energy,
+      action: curse ? null : 'card', idx: i, keyHint: i + 1,
+      playable: !curse && card.cost <= combat.energy,
+      unaffordable: curse || card.cost > combat.energy,
       selected: G.selCard === i,
     });
   }).join('');
+  const comboPips = Array.from({ length: 5 }, (_, i) =>
+    `<span class="combo-pip${combat.combo > i ? ' lit' : ''}"></span>`).join('');
   const hint = G.selCard !== null
     ? 'Choose a target — or press Esc to cancel.'
     : G.armedPotion !== null
@@ -221,9 +258,12 @@ export function combatScreen(G) {
   <div class="arena" id="arena">
     <div class="fighters">
       <div class="fighter hero" data-uid="player">
-        <div style="height:42px"></div>
-        <div>${creature('hero', '#44506b')}</div>
-        <div class="fighter-name">You, the Ember Knight</div>
+        <div class="combo-meter" title="Cards played this turn. Combo cards scale with it.">
+          <span class="combo-label">COMBO ×${combat.combo}</span>${comboPips}
+          ${combat.perfectLastTurn ? '<span class="perfect-tag">PERFECT BLOCK!</span>' : ''}
+        </div>
+        <div>${creature(heroDef.art, heroDef.hue)}</div>
+        <div class="fighter-name">You, ${esc(heroDef.name)}</div>
         <div class="hpbar"><div class="hpfill hero-fill" style="width:${heroPct}%"></div>
           <div class="hptext">${Math.max(0, run.hp)} / ${run.maxHp}</div></div>
         <div class="status-row">${statusChips(combat.playerStatus, combat.playerBlock)}</div>
@@ -380,9 +420,25 @@ export function endScreen(G) {
       <span class="feature"><span>DIFFICULTY</span><b>${esc(run.diff)}</b></span>
     </div>
     <div class="ach-grid">${ach}</div>
+    ${leaderboardHtml(G, score)}
     <button class="big-btn" data-action="again">Descend again</button>
     <button class="ghost-btn" data-action="title">Title screen</button>
   </div>`;
+}
+
+export function leaderboardHtml(G, highlightScore = null) {
+  const rows = (G.bestRuns || []).slice(0, 5);
+  if (!rows.length) return '';
+  const medals = ['🥇', '🥈', '🥉', '4.', '5.'];
+  const body = rows.map((r, i) => `<tr class="${highlightScore !== null && r.score === highlightScore ? 'lb-you' : ''}">
+    <td>${medals[i]}</td><td><b>${r.score.toLocaleString()}</b></td>
+    <td>${esc(r.hero === 'witch' ? 'Ash Witch' : 'Ember Knight')}</td>
+    <td>${esc(r.diff)}${r.daily ? ' · Daily' : ''}</td>
+    <td>${r.won ? 'TYRANT SLAIN' : `Fell on floor ${r.floor}`}</td>
+    <td>${esc(r.date || '')}</td></tr>`).join('');
+  return `<div class="leaderboard"><h3>${icon('crown', 20, '#ffd76a')} Hall of Embers — your best descents</h3>
+    <table><thead><tr><th></th><th>Score</th><th>Hero</th><th>Mode</th><th>Fate</th><th>Date</th></tr></thead>
+    <tbody>${body}</tbody></table></div>`;
 }
 
 export function render(G) {
@@ -396,6 +452,7 @@ export function render(G) {
     case 'shop': return shopScreen(G);
     case 'event': return eventScreen(G);
     case 'deck': return deckScreen(G);
+    case 'codex': return codexScreen(G);
     case 'victory':
     case 'defeat': return endScreen(G);
     default: return titleScreen(G);

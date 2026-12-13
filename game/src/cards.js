@@ -1,8 +1,12 @@
-// The card library: 40 original cards. Effects are plain data; combat.js
+// The card library: 58 original cards (v3 added a second hero's starters,
+// combo / parry cards and three curses). Effects are plain data; combat.js
 // interprets them. `up` overrides fields when a card is upgraded at a shrine.
 // fx keys: dmg/hits (per hit), aoe (hit everyone), block, poison, vuln, weak,
 // str, dex, draw, energy, heal, thorns, regen, self (lose HP), exhaust,
-// retain (stay in hand), gold, doublePoison, dmgPerPoison, blockPerCard.
+// gold, doublePoison, dmgPerPoison, blockPerCard, comboDmg (extra damage per
+// card already played this turn), parry (arm a perfect-block payoff),
+// riposte (bonus damage after a perfect block), venomAura (your Poison
+// applications gain +N), curseEnd (a curse's end-of-turn sting).
 
 const C = (id, name, cost, type, rarity, icon, fx, up, text) =>
   ({ id, name, cost, type, rarity, icon, fx, up: up || {}, text });
@@ -51,7 +55,29 @@ export const CARD_LIBRARY = [
   C('storm', 'Blade Storm', 3, 'attack', 'rare', 'arc', { dmg: 5, hits: 6 }, { dmg: 6, hits: 6 }, 'Deal 5 damage 6 times.'),
   C('overcharge', 'Overcharge', 0, 'skill', 'rare', 'bolt', { energy: 2, draw: 2, self: 3, exhaust: 1 }, { energy: 3, draw: 2, self: 3, exhaust: 1 }, 'Gain 2 Energy. Draw 2. Lose 3 HP. Exhaust.'),
   C('tyrantbane', 'Tyrantbane', 2, 'attack', 'rare', 'crown', { dmg: 18, vuln: 2 }, { dmg: 25, vuln: 3 }, 'Deal 18 damage. Apply 2 Vulnerable.'),
+  // --- v3: Ash Witch starters + combo / parry tech ---
+  C('hexbolt', 'Hex Bolt', 1, 'attack', 'common', 'moon', { dmg: 5, weak: 1 }, { dmg: 7, weak: 2 }, 'Deal 5 damage. Apply 1 Weak.'),
+  C('wardveil', 'Ward Veil', 1, 'skill', 'common', 'shield', { block: 4, poison: 2 }, { block: 6, poison: 4 }, 'Gain 4 Block. Apply 2 Poison.'),
+  C('emberchain', 'Ember Chain', 1, 'attack', 'common', 'chain', { dmg: 4, comboDmg: 3 }, { dmg: 5, comboDmg: 4 }, 'Deal 4 damage, +3 per card played this turn. COMBO.'),
+  C('quickstep', 'Quickstep', 0, 'skill', 'common', 'boot', { block: 3, draw: 1 }, { block: 5, draw: 1 }, 'Gain 3 Block. Draw 1. Build the combo.'),
+  C('parry', 'Perfect Parry', 1, 'skill', 'uncommon', 'shield', { block: 8, parry: 1 }, { block: 11, parry: 1 }, 'Gain 8 Block. If you PERFECT BLOCK, draw 2.'),
+  C('riposte', 'Riposte', 1, 'attack', 'uncommon', 'blade', { dmg: 6, riposte: 8 }, { dmg: 8, riposte: 11 }, 'Deal 6 damage. +8 if you perfect-blocked last turn.'),
+  C('soulfire', 'Soulfire', 2, 'attack', 'uncommon', 'flame', { dmg: 9, aoe: 1, self: 2 }, { dmg: 13, aoe: 1, self: 2 }, 'Deal 9 damage to ALL. Lose 2 HP.'),
+  C('bloodpact', 'Blood Pact', 0, 'skill', 'uncommon', 'heart', { energy: 2, draw: 1, self: 4, exhaust: 1 }, { energy: 2, draw: 2, self: 4, exhaust: 1 }, 'Gain 2 Energy. Draw 1. Lose 4 HP. Exhaust.'),
+  C('venomheart', 'Venom Heart', 1, 'power', 'uncommon', 'flask', { venomAura: 1 }, { venomAura: 2 }, 'Your Poison applications apply +1 more.'),
+  C('gilded', 'Gilded Strike', 1, 'attack', 'uncommon', 'coin', { dmg: 8, gold: 15 }, { dmg: 11, gold: 25 }, 'Deal 8 damage. Gain 15 gold.'),
+  C('ashstorm', 'Ash Storm', 2, 'attack', 'uncommon', 'arc', { dmg: 7, aoe: 1, weak: 1 }, { dmg: 10, aoe: 1, weak: 1 }, 'Deal 7 damage and 1 Weak to ALL.'),
+  C('starfall', 'Starfall', 3, 'attack', 'rare', 'star', { dmg: 7, hits: 2, aoe: 1 }, { dmg: 9, hits: 2, aoe: 1 }, 'Deal 7 damage twice to ALL enemies.'),
+  C('thornnova', 'Thorn Nova', 2, 'skill', 'rare', 'thorn', { block: 10, thorns: 4, draw: 1 }, { block: 14, thorns: 6, draw: 2 }, 'Gain 10 Block, 4 Thorns. Draw 1.'),
+  C('secondwind', 'Second Wind', 2, 'skill', 'rare', 'heart', { heal: 10, draw: 2, exhaust: 1 }, { heal: 14, draw: 3, exhaust: 1 }, 'Heal 10 HP. Draw 2. Exhaust.'),
+  C('pyreheart', 'Pyre Heart', 2, 'power', 'rare', 'flame', { str: 2, regen: 2, thorns: 2 }, { str: 3, regen: 3, thorns: 3 }, 'Gain 2 Strength, 2 Regen, 2 Thorns.'),
+  // --- curses: dead weight with teeth. Purge them, or suffer. ---
+  C('curse-ash', 'Ashen Curse', 9, 'curse', 'curse', 'skull', { curseEnd: 'self2' }, {}, 'CURSE. Unplayable. End of turn: lose 2 HP.'),
+  C('curse-chains', 'Heavy Chains', 9, 'curse', 'curse', 'chain', { curseEnd: 'weak1' }, {}, 'CURSE. Unplayable. End of turn: gain 1 Weak.'),
+  C('curse-wound', 'Smoldering Wound', 9, 'curse', 'curse', 'flame', { curseEnd: 'poison2' }, {}, 'CURSE. Unplayable. End of turn: gain 2 Poison.'),
 ];
+
+export const CURSE_IDS = ['curse-ash', 'curse-chains', 'curse-wound'];
 
 export const CARDS_BY_ID = Object.fromEntries(CARD_LIBRARY.map((c) => [c.id, c]));
 
@@ -68,7 +94,16 @@ export function makeCardInstance(id, up = false) {
   return { id, up };
 }
 
-export function starterDeck() {
+export function starterDeck(hero = 'knight') {
+  if (hero === 'witch') {
+    return [
+      ...Array.from({ length: 4 }, () => makeCardInstance('hexbolt')),
+      ...Array.from({ length: 4 }, () => makeCardInstance('wardveil')),
+      makeCardInstance('dart'),
+      makeCardInstance('cloud'),
+      makeCardInstance('quickstep'),
+    ];
+  }
   return [
     ...Array.from({ length: 5 }, () => makeCardInstance('slash')),
     ...Array.from({ length: 4 }, () => makeCardInstance('guard')),
@@ -77,7 +112,19 @@ export function starterDeck() {
   ];
 }
 
-const REWARD_POOL = CARD_LIBRARY.filter((c) => !['slash', 'guard'].includes(c.id));
+export const HEROES = {
+  knight: {
+    id: 'knight', name: 'the Ember Knight', art: 'hero', hue: '#44506b', hp: 78,
+    blurb: '78 HP. Starts combat with 4 Block and 1 Strength. Honest steel, honest fire.',
+  },
+  witch: {
+    id: 'witch', name: 'the Ash Witch', art: 'witch', hue: '#7a4a9e', hp: 60,
+    blurb: '60 HP. Her Poison ticks for +1. Hexes, veils and slow green death.',
+  },
+};
+
+const REWARD_POOL = CARD_LIBRARY.filter(
+  (c) => !['slash', 'guard', 'hexbolt', 'wardveil'].includes(c.id) && c.type !== 'curse');
 
 export function rollCardRewards(rng, count = 3, rareBoost = 0) {
   const picks = [];

@@ -74,6 +74,42 @@ export const EVENT_LIBRARY = [
       { label: 'Bow and pass', detail: 'Gain 20 gold', fx: { gold: 20 } },
     ],
   },
+  {
+    id: 'cursed-idol', title: 'The Cursed Idol',
+    text: 'A golden idol hums with bad luck. It is very, very valuable. It is also very, very cursed.',
+    choices: [
+      { label: 'Take the idol', detail: 'Gain 160 gold and a CURSE', fx: { gold: 160, curse: 1 } },
+      { label: 'Smash it', detail: 'Gain a relic, lose 10 HP', fx: { relic: 1, self: 10 } },
+      { label: 'Leave it humming', detail: 'Nothing happens', fx: {} },
+    ],
+  },
+  {
+    id: 'witch-hut', title: 'The Witch\'s Hut',
+    text: 'Bottles bubble green. A note reads: "Drink one. The other drinks you."',
+    choices: [
+      { label: 'Drink the green one', detail: 'Gain 2 potions', fx: { potion: 2 } },
+      { label: 'Steal her recipe book', detail: 'Gain 2 random cards, take a CURSE', fx: { randomCards: 2, curse: 1 } },
+      { label: 'Knock politely', detail: 'Heal 10 HP', fx: { heal: 10 } },
+    ],
+  },
+  {
+    id: 'dueling-pit', title: 'The Dueling Pit',
+    text: 'Scorch marks outline a perfect circle. Champions who parry here are remembered forever.',
+    choices: [
+      { label: 'Train your parry', detail: 'Upgrade 2 random cards', fx: { upgradeRandom: 2 } },
+      { label: 'Fight for the purse', detail: '50%: win 100 gold. 50%: lose 12 HP', fx: { gamble: 50 } },
+      { label: 'Watch and learn', detail: 'Gain a random card', fx: { randomCards: 1 } },
+    ],
+  },
+  {
+    id: 'star-well', title: 'The Star Well',
+    text: 'The well reflects a sky that is not above you. Something bright glitters at the bottom.',
+    choices: [
+      { label: 'Dive for the star', detail: 'Gain a rare card, lose 8 HP', fx: { rareCard: 1, self: 8 } },
+      { label: 'Wish on it', detail: 'Heal to full', fx: { healFull: 1 } },
+      { label: 'Toss a coin', detail: 'Pay 30 gold, gain a relic', fx: { gold: -30, relic: 1 } },
+    ],
+  },
 ];
 
 export function rollEvent(rng) {

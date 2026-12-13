@@ -33,6 +33,10 @@ const ICON_PATHS = {
   up: 'M16 3 L27 17 H20 V29 H12 V17 H5 Z',
   down: 'M16 29 L5 15 H12 V3 H20 V15 H27 Z',
   deck: 'M8 5 h15 v23 H8 Z M5 8 h3 v20 H5 Z',
+  moon: 'M24 4 A13 13 0 1 0 28 22 A10.5 10.5 0 0 1 24 4 Z',
+  chain: 'M13 6 a5 5 0 0 1 7 0 l3 3 a5 5 0 0 1 -7 7 l-1 -1 a5 5 0 0 0 1 -8 Z M19 26 a5 5 0 0 1 -7 0 l-3 -3 a5 5 0 0 1 7 -7 l1 1 a5 5 0 0 0 -1 8 Z',
+  star: 'M16 2 L19.5 11.5 L29.5 12 L21.5 18.5 L24 28.5 L16 22.5 L8 28.5 L10.5 18.5 L2.5 12 L12.5 11.5 Z',
+  book: 'M7 3 h18 v26 H7 Z M11 3 v26 M15 9 h6 M15 14 h6',
 };
 
 export function icon(name, size = 20, color = 'currentColor') {
@@ -55,6 +59,19 @@ const BODIES = {
     <circle cx="100" cy="128" r="13" fill="#ffb84d"/><circle cx="100" cy="128" r="7" fill="#ffe1a8"/>
     <path d="M138 96 L176 44 L186 50 L156 108 Z" fill="#dfe7f2"/>
     <path d="M52 100 L30 150 L46 158 L64 118 Z" fill="#3a4560"/>`,
+  witch: (c) => `
+    <path d="M100 6 L138 74 L62 74 Z" fill="#3a2450"/>
+    <ellipse cx="100" cy="78" rx="58" ry="13" fill="#2c1a40"/>
+    <path d="M82 52 L118 52 L114 72 L86 72 Z" fill="#c9a227"/>
+    <circle cx="100" cy="102" r="26" fill="#e9d8c8"/>
+    <path d="M74 96 C66 130 70 150 60 176 L84 176 C82 148 84 124 88 106 Z M126 96 C134 130 130 150 140 176 L116 176 C118 148 116 124 112 106 Z" fill="#5b3a7d"/>
+    ${eyes(90, 110, 100, 4.5, '#7bc96f')}
+    <path d="M90 116 Q100 123 110 116" stroke="#5b3a4a" stroke-width="4" fill="none"/>
+    <path d="M100 126 L148 182 L52 182 Z" fill="${c}"/>
+    <path d="M100 126 L124 182 L76 182 Z" fill="#8f5fb8"/>
+    <path d="M140 132 L176 96 L184 104 L152 146 Z" fill="#3a2450"/>
+    <circle cx="180" cy="92" r="12" fill="#a8e063"/><circle cx="176" cy="88" r="4" fill="#e4ffc8"/>
+    <circle cx="100" cy="146" r="8" fill="#a8e063"/>`,
   slime: (c) => `
     <path d="M34 168 C30 104 58 58 100 58 C142 58 170 104 166 168 Z" fill="${c}"/>
     <path d="M52 160 C50 118 68 88 92 80 C70 96 60 124 62 160 Z" fill="#ffffff" opacity=".28"/>

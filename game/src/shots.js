@@ -19,7 +19,8 @@ function dressRun(G) {
     makeCardInstance('venomblade'), makeCardInstance('rage'),
     makeCardInstance('sweep', true), makeCardInstance('catalyst'),
     makeCardInstance('flurry'), makeCardInstance('mirror'),
-    makeCardInstance('tactics'),
+    makeCardInstance('tactics'), makeCardInstance('emberchain'),
+    makeCardInstance('parry'), makeCardInstance('curse-ash'),
   );
 }
 
@@ -50,14 +51,17 @@ export function buildShot(G, shot, seed, hooks) {
     wisp.hp = 27; wisp.maxHp = 34;
     wisp.intent = { kind: 'hex', weak: 1, vuln: 0 };
     G.combat.hand = [
-      makeCardInstance('venomblade'), makeCardInstance('catalyst'),
-      makeCardInstance('mirror'), makeCardInstance('rage'),
+      makeCardInstance('emberchain'), makeCardInstance('catalyst'),
+      makeCardInstance('parry'), makeCardInstance('rage'),
       makeCardInstance('fangs', true),
     ];
+    G.combat.combo = 3;
+    G.combat.bestCombo = 3;
+    G.combat.perfectLastTurn = true;
     G.combat.drawPile = G.run.deck.slice(0, 13).map((c) => ({ ...c }));
     G.combat.discard = [];
     G.screen = 'combat';
-    G.msg = 'The Hollow Queen is <b>Poisoned and Vulnerable</b>. Double the poison, or block the 15?';
+    G.msg = '<b>COMBO ×3!</b> Ember Chain hits for 13 now. The Queen is Poisoned — Catalyst, or Perfect Parry the 15?';
     draw();
     return;
   }
@@ -83,10 +87,12 @@ export function buildShot(G, shot, seed, hooks) {
     tyrant.status.vuln = 1;
     tyrant.intent = { kind: 'atk', dmg: 22, hits: 1 };
     G.combat.hand = [
-      makeCardInstance('tyrantbane', true), makeCardInstance('wall'),
-      makeCardInstance('execute'), makeCardInstance('adrenal'),
-      makeCardInstance('storm'),
+      makeCardInstance('tyrantbane', true), makeCardInstance('parry'),
+      makeCardInstance('riposte'), makeCardInstance('adrenal'),
+      makeCardInstance('starfall'),
     ];
+    G.combat.combo = 2;
+    G.combat.perfectLastTurn = true;
     G.combat.drawPile = G.run.deck.slice(0, 9).map((c) => ({ ...c }));
     G.combat.discard = G.run.deck.slice(0, 6).map((c) => ({ ...c }));
     G.screen = 'combat';
@@ -104,7 +110,12 @@ export function buildShot(G, shot, seed, hooks) {
       makeCardInstance('inferno'), makeCardInstance('avatar'),
       makeCardInstance('deathbloom'),
     );
-    G.achGot = new Set(['first-blood', 'elite-slayer', 'poisoner', 'tyrant-fall']);
+    G.achGot = new Set(['first-blood', 'elite-slayer', 'poisoner', 'tyrant-fall', 'combo-5']);
+    G.bestRuns = [
+      { score: 8340, hero: 'knight', diff: 'ember', daily: false, won: true, floor: 13, date: '2026-12-13' },
+      { score: 6115, hero: 'witch', diff: 'ember', daily: true, won: true, floor: 13, date: '2026-12-12' },
+      { score: 3980, hero: 'witch', diff: 'inferno', daily: false, won: false, floor: 11, date: '2026-12-11' },
+    ];
     G.screen = 'victory';
     draw();
     return;

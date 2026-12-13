@@ -22,6 +22,8 @@ export const ENEMIES = {
   imp: E('imp', 'Spark Imp', 24, 'imp', '#f2b04a', [atk(6), atk(6), buff(1)], 'Small, loud, on fire.'),
   knight: E('knight', 'Fallen Knight', 56, 'knight', '#7a8699', [atk(10), blk(12), atk(7, 2)], 'It remembers every duel it lost.'),
   bloom: E('bloom', 'Corpse Bloom', 44, 'bloom', '#c96f9b', [venom(4), blk(8), atk(9)], 'Sweet smell. Terrible pollen.'),
+  moth: E('moth', 'Ember Moth', 32, 'wisp', '#f2b04a', [atk(4, 2), hex(1, 1), atk(9)], 'It only wants the light. Your light.'),
+  acolyte: E('acolyte', 'Cinder Acolyte', 46, 'cultist', '#d96f32', [buff(2), venom(3), atk(11)], 'The Tyrant\'s youngest, angriest priest.'),
   // elites
   queen: E('queen', 'Hollow Queen', 86, 'queen', '#c9a227', [atk(15), hex(2), atk(8, 2), buff(2)], 'She collects crowns and grudges.'),
   brute: E('brute', 'Obsidian Brute', 105, 'brute', '#5b4a68', [atk(18), atk(9, 2), blk(14), buff(2)], 'A mountain that learned to swing.'),
@@ -37,6 +39,7 @@ const BATTLE_SETS = [
   ['spider'], ['golem'], ['imp', 'imp'], ['wraith'], ['bloom'],
   ['knight'], ['hound', 'wisp'], ['cultist', 'slime'], ['spider', 'imp'],
   ['golem', 'wisp'], ['knight', 'imp'], ['bloom', 'spider'], ['wraith', 'cultist'],
+  ['moth', 'moth'], ['acolyte'], ['moth', 'spider'], ['acolyte', 'imp'],
 ];
 const ELITE_SETS = [['queen'], ['brute'], ['serpent'], ['queen', 'wisp']];
 

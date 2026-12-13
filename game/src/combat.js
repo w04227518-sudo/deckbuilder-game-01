@@ -26,6 +26,8 @@ export function startCombat(run, enemyIds, kind, rng) {
     hand: [], discard: [], exhaustPile: [],
     playerBlock: 0, playerStatus: freshStatus(),
     log: [], firstAttackDone: false, damageTaken: 0, over: false, won: false,
+    combo: 0, bestCombo: 0, parryArmed: 0, perfectLastTurn: false,
+    perfectThisTurn: false, venomBonus: 0, perfectBlocks: 0,
   };
   const has = (hook) => run.relics.some((r) => r.hook === hook);
   const amt = (hook) => (run.relics.find((r) => r.hook === hook) || {}).amt || 0;
@@ -36,6 +38,14 @@ export function startCombat(run, enemyIds, kind, rng) {
   if (has('eliteVuln') && (kind === 'elite' || kind === 'boss')) {
     for (const foe of foes) foe.status.vuln += amt('eliteVuln');
   }
+  if (has('venomStart')) {
+    for (const foe of foes) foe.status.poison += amt('venomStart');
+  }
+  // Hero passives: the Knight opens behind his shield; the Witch's poison
+  // simply hurts more (applied at tick time in endPlayerTurn).
+  if (run.hero !== 'witch') { combat.playerBlock += 4; combat.playerStatus.str += 1; }
+  // Daily challenge: the whole mountain is angrier today.
+  if (run.daily) for (const foe of foes) foe.status.str += 1;
   for (const foe of foes) rollIntent(combat, foe, rng);
   return combat;
 }
@@ -80,7 +90,14 @@ function drawCards(combat, n, rng) {
 export function beginPlayerTurn(run, combat, rng) {
   combat.turn++;
   combat.energy = combat.maxEnergy;
-  combat.playerBlock = 0;
+  combat.playerBlock = combat.turn === 1 ? combat.playerBlock : 0;
+  combat.combo = 0;
+  combat.perfectLastTurn = combat.perfectThisTurn;
+  if (combat.perfectThisTurn && combat.turn > 1) {
+    combat.energy += 1;
+    combat.log.push({ type: 'perfectEnergy', target: 'player', amt: 1 });
+  }
+  combat.perfectThisTurn = false;
   const st = combat.playerStatus;
   if (st.regen > 0) {
     run.hp = Math.min(run.maxHp, run.hp + st.regen);
@@ -111,21 +128,39 @@ function damageFoe(run, combat, foe, raw, source) {
     blocked, big: dealt >= 18,
   });
   if (foe.def.id === 'tyrant' && !foe.enraged && foe.hp > 0 && foe.hp <= foe.maxHp / 2) {
+    // Phase two: the furnace cracks open — strength, a wall of slag, and
+    // the floor itself starts to burn (thorns on the Tyrant).
     foe.enraged = true;
     foe.status.str += 3;
+    foe.status.thorns += 3;
+    foe.block += 14;
     combat.log.push({ type: 'enrage', target: foe.uid });
   }
   return dealt;
 }
 
-function damagePlayer(run, combat, raw, attacker) {
+function damagePlayer(run, combat, raw, attacker, rng) {
   let dmg = raw;
+  const hadBlock = combat.playerBlock > 0;
   const blocked = Math.min(combat.playerBlock, dmg);
   combat.playerBlock -= blocked;
   dmg -= blocked;
   if (dmg > 0) {
     run.hp -= dmg;
     combat.damageTaken += dmg;
+  }
+  // PERFECT BLOCK: a real attack swallowed whole by your block. Pays out
+  // energy next turn, arms Riposte, and cashes any Perfect Parry.
+  const perfect = dmg === 0 && raw >= 5 && hadBlock && attacker;
+  if (perfect && !combat.perfectThisTurn) {
+    combat.perfectThisTurn = true;
+    combat.perfectBlocks += 1;
+    combat.log.push({ type: 'perfect', target: 'player', amt: blocked });
+    if (combat.parryArmed > 0 && rng) {
+      drawCards(combat, 2 * combat.parryArmed, rng);
+      combat.parryArmed = 0;
+    }
+    if (run.relics.some((r) => r.hook === 'perfectDraw') && rng) drawCards(combat, 1, rng);
   }
   combat.log.push({
     type: dmg > 0 ? 'playerHit' : 'blocked', target: 'player', amt: dmg, blocked,
@@ -141,8 +176,17 @@ export function playCard(run, combat, handIdx, targetUid, rng) {
   const inst = combat.hand[handIdx];
   if (!inst) return false;
   const card = resolveCard(inst);
+  if (card.type === 'curse') return false;
   if (card.cost > combat.energy) return false;
   combat.energy -= card.cost;
+  const comboBefore = combat.combo;
+  combat.combo += 1;
+  combat.bestCombo = Math.max(combat.bestCombo, combat.combo);
+  if (combat.combo >= 4 && combat.combo % 4 === 0
+    && run.relics.some((r) => r.hook === 'comboDraw')) {
+    drawCards(combat, 1, rng);
+    combat.log.push({ type: 'comboDraw', target: 'player' });
+  }
   combat.hand.splice(handIdx, 1);
   const fx = card.fx;
   const st = combat.playerStatus;
@@ -156,7 +200,9 @@ export function playCard(run, combat, handIdx, targetUid, rng) {
     for (const foe of aimed) {
       const hits = fx.hits || 1;
       for (let h = 0; h < hits; h++) {
-        let per = (fx.dmg || 0) + st.str + (fx.dmgPerPoison ? foe.status.poison : 0);
+        let per = (fx.dmg || 0) + st.str + (fx.dmgPerPoison ? foe.status.poison : 0)
+          + (fx.comboDmg ? fx.comboDmg * comboBefore : 0)
+          + (fx.riposte && combat.perfectLastTurn ? fx.riposte : 0);
         if (st.weak > 0) per = Math.floor(per * 0.75);
         damageFoe(run, combat, foe, Math.max(0, per), 'card');
       }
@@ -173,8 +219,9 @@ export function playCard(run, combat, handIdx, targetUid, rng) {
   for (const foe of aimed) {
     if (foe.hp <= 0) continue;
     if (fx.poison) {
-      foe.status.poison += fx.poison;
-      combat.log.push({ type: 'poison', target: foe.uid, amt: fx.poison });
+      const amt = fx.poison + combat.venomBonus;
+      foe.status.poison += amt;
+      combat.log.push({ type: 'poison', target: foe.uid, amt });
     }
     if (fx.vuln) foe.status.vuln += fx.vuln;
     if (fx.weak) foe.status.weak += fx.weak;
@@ -192,6 +239,12 @@ export function playCard(run, combat, handIdx, targetUid, rng) {
   if (fx.dex) st.dex += fx.dex;
   if (fx.thorns) st.thorns += fx.thorns;
   if (fx.regen) st.regen += fx.regen;
+  if (fx.parry) combat.parryArmed += fx.parry;
+  if (fx.venomAura) combat.venomBonus += fx.venomAura;
+  if (fx.gold) {
+    run.gold += fx.gold;
+    combat.log.push({ type: 'gold', target: 'player', amt: fx.gold });
+  }
   if (fx.energy) combat.energy += fx.energy;
   if (fx.draw) drawCards(combat, fx.draw, rng);
   if (fx.heal) {
@@ -214,13 +267,16 @@ export function usePotion(run, combat, potion, targetUid, rng) {
   const fx = potion.fx;
   const foe = combat.foes.find((f) => f.uid === targetUid && f.hp > 0)
     || combat.foes.find((f) => f.hp > 0);
-  if (fx.dmg && foe) damageFoe(run, combat, foe, fx.dmg, 'potion');
+  if (fx.dmg && fx.aoe) {
+    for (const f of combat.foes.filter((x) => x.hp > 0)) damageFoe(run, combat, f, fx.dmg, 'potion');
+  } else if (fx.dmg && foe) damageFoe(run, combat, foe, fx.dmg, 'potion');
   if (fx.poison && foe) {
     foe.status.poison += fx.poison;
     combat.log.push({ type: 'poison', target: foe.uid, amt: fx.poison });
   }
   if (fx.block) combat.playerBlock += fx.block;
   if (fx.str) combat.playerStatus.str += fx.str;
+  if (fx.dex) combat.playerStatus.dex += fx.dex;
   if (fx.energy) combat.energy += fx.energy;
   if (fx.draw) drawCards(combat, fx.draw, rng);
   if (fx.heal) {
@@ -232,6 +288,27 @@ export function usePotion(run, combat, potion, targetUid, rng) {
 }
 
 export function endPlayerTurn(run, combat, rng) {
+  // Curses sting on the way out — unless a relic wards them.
+  const warded = run.relics.some((r) => r.hook === 'curseWard');
+  if (!warded) {
+    for (const inst of combat.hand) {
+      const card = resolveCard(inst);
+      if (card.type !== 'curse') continue;
+      const sting = card.fx.curseEnd;
+      if (sting === 'self2') {
+        run.hp -= 2; combat.damageTaken += 2;
+        combat.log.push({ type: 'curse', target: 'player', amt: 2, card: card.name });
+      } else if (sting === 'weak1') {
+        combat.playerStatus.weak += 1;
+        combat.log.push({ type: 'curse', target: 'player', amt: 0, card: card.name });
+      } else if (sting === 'poison2') {
+        combat.playerStatus.poison += 2;
+        combat.log.push({ type: 'curse', target: 'player', amt: 0, card: card.name });
+      }
+    }
+    checkEnd(run, combat);
+    if (combat.over) return;
+  }
   combat.discard.push(...combat.hand);
   combat.hand = [];
   const pst = combat.playerStatus;
@@ -242,8 +319,9 @@ export function endPlayerTurn(run, combat, rng) {
     if (foe.hp <= 0 || combat.over) continue;
     const st = foe.status;
     if (st.poison > 0) {
-      foe.hp -= st.poison;
-      combat.log.push({ type: 'poisonTick', target: foe.uid, amt: st.poison });
+      const tick = st.poison + (run.hero === 'witch' ? 1 : 0);
+      foe.hp -= tick;
+      combat.log.push({ type: 'poisonTick', target: foe.uid, amt: tick });
       st.poison = Math.max(0, st.poison - 1);
       if (foe.hp <= 0) { checkEnd(run, combat); continue; }
     }
@@ -256,7 +334,7 @@ export function endPlayerTurn(run, combat, rng) {
           if (st.weak > 0) per = Math.floor(per * 0.75);
           if (run.relics.some((r) => r.hook === 'energy')) per = Math.ceil(per * 1.1);
           if (run.diff === 'inferno') per = Math.ceil(per * 1.08);
-          damagePlayer(run, combat, Math.max(0, per), foe);
+          damagePlayer(run, combat, Math.max(0, per), foe, rng);
           if (run.hp <= 0) break;
         }
       } else if (m.kind === 'block') {
