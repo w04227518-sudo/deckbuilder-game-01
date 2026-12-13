@@ -1,116 +1,81 @@
-// Mystery-room events: a short story beat with two or three real trade-offs.
-
-import { makeCardInstance, rollCardRewards, CARDS_BY_ID } from './cards.js';
-import { RELICS_BY_ID, rollRelic } from './relics.js';
-
-function heal(run, amount) {
-  const healed = Math.min(amount, run.maxHp - run.hp);
-  run.hp += healed;
-  return healed;
-}
+// Mystery-room events: a short story beat with real trade-offs. Each choice
+// is data; main.js applies the effect keys to the run.
 
 export const EVENT_LIBRARY = [
   {
-    id: 'ember_shrine',
-    title: 'The Ember Shrine',
-    text: 'A shrine of banked coals hums with old heat. An inscription reads: "Give, and be given."',
+    id: 'shrine', title: 'The Weeping Shrine',
+    text: 'A stone knight weeps molten tears into a basin. The tears look… drinkable. Probably.',
     choices: [
-      {
-        label: 'Offer 40 gold', detail: 'Heal 16 HP and gain 4 Max HP.',
-        apply(run) {
-          if (run.gold < 40) return 'Your purse is too light. The coals dim, unimpressed.';
-          run.gold -= 40; run.maxHp += 4;
-          return `Warmth floods you. Healed ${heal(run, 16)} HP, +4 Max HP.`;
-        },
-      },
-      {
-        label: 'Take the coals', detail: 'Gain 55 gold, lose 7 HP.',
-        apply(run) {
-          run.gold += 55; run.hp = Math.max(1, run.hp - 7);
-          return 'You scoop up glowing coals. They sell well; your hands remember.';
-        },
-      },
-      { label: 'Walk on', detail: 'Nothing happens.', apply: () => 'You leave the shrine to its humming.' },
+      { label: 'Drink deep', detail: 'Heal 18 HP', fx: { heal: 18 } },
+      { label: 'Bottle the tears', detail: 'Gain a random potion and 30 gold', fx: { potion: 1, gold: 30 } },
+      { label: 'Pray for strength', detail: 'Upgrade a random card', fx: { upgradeRandom: 1 } },
     ],
   },
   {
-    id: 'trapped_spirit',
-    title: 'The Trapped Spirit',
-    text: 'A wisp of blue fire rattles inside a rusted lantern. "Free me, knight, and I will teach you a burning secret."',
+    id: 'forge', title: 'The Abandoned Forge',
+    text: 'The bellows still breathe. Something in the coals glitters, and the anvil is warm.',
     choices: [
-      {
-        label: 'Break the lantern', detail: 'Lose 6 HP, gain a random uncommon or rare card.',
-        apply(run) {
-          run.hp = Math.max(1, run.hp - 6);
-          const [id] = rollCardRewards(run.rng, 1, true);
-          run.deck.push(makeCardInstance(id));
-          return `The spirit laughs and vanishes. You learned ${CARDS_BY_ID[id].name}!`;
-        },
-      },
-      {
-        label: 'Sell the lantern', detail: 'Gain 70 gold.',
-        apply(run) { run.gold += 70; return 'The Ash Merchant pays well for haunted lanterns.'; },
-      },
+      { label: 'Work the anvil', detail: 'Upgrade a random card, lose 6 HP', fx: { upgradeRandom: 1, self: 6 } },
+      { label: 'Dig in the coals', detail: 'Gain 70 gold, lose 8 HP', fx: { gold: 70, self: 8 } },
+      { label: 'Leave it be', detail: 'Nothing happens', fx: {} },
     ],
   },
   {
-    id: 'old_forge',
-    title: 'The Old Forge',
-    text: 'An abandoned forge still holds its heat. Your blade could take an edge here — or your armor a patch.',
+    id: 'gambler', title: 'The Ash Gambler',
+    text: '"Double or nothing, knight?" A figure of cinders shuffles burning cards.',
     choices: [
-      {
-        label: 'Sharpen a card', detail: 'Upgrade a random card in your deck.',
-        apply(run) {
-          const options = run.deck.filter((c) => !c.upgraded);
-          if (!options.length) return 'Every card already gleams. The forge sighs.';
-          const card = options[Math.floor(run.rng() * options.length)];
-          card.upgraded = true;
-          return `${CARDS_BY_ID[card.id].name} is upgraded!`;
-        },
-      },
-      {
-        label: 'Patch your armor', detail: 'Heal 14 HP.',
-        apply(run) { return `You mend and rest. Healed ${heal(run, 14)} HP.`; },
-      },
+      { label: 'Bet 50 gold', detail: '50%: win 110 gold. 50%: lose your bet', fx: { gamble: 50 } },
+      { label: 'Buy a marked card', detail: 'Pay 40 gold, gain a rare card', fx: { gold: -40, rareCard: 1 } },
+      { label: 'Walk away', detail: 'Nothing happens', fx: {} },
     ],
   },
   {
-    id: 'gamblers_ash',
-    title: "The Gambler's Ash",
-    text: 'A soot-covered gambler fans three charred cards. "One of these is fortune, knight. Pick, if you dare."',
+    id: 'library', title: 'The Sunken Library',
+    text: 'Shelves spiral into dark water. One book is chained open, whispering your name.',
     choices: [
-      {
-        label: 'Pick a card', detail: '50%: gain 90 gold. 50%: lose 9 HP.',
-        apply(run) {
-          if (run.rng() < 0.5) { run.gold += 90; return 'Fortune! The gambler pays out 90 gold, grinning.'; }
-          run.hp = Math.max(1, run.hp - 9);
-          return 'The card bursts into flame. It costs you 9 HP and your dignity.';
-        },
-      },
-      { label: 'Refuse', detail: 'Keep your gold and your eyebrows.', apply: () => '"Coward," the gambler shrugs, shuffling ash.' },
+      { label: 'Read the whispering book', detail: 'Gain a rare card, lose 10 Max HP', fx: { rareCard: 1, maxHp: -10 } },
+      { label: 'Study tactics', detail: 'Gain 2 random cards', fx: { randomCards: 2 } },
+      { label: 'Burn it for warmth', detail: 'Heal 12 HP', fx: { heal: 12 } },
     ],
   },
   {
-    id: 'relic_cache',
-    title: 'The Sunken Cache',
-    text: 'Beneath a cracked floor tile, something glints — a relic of a knight who descended before you.',
+    id: 'merchant-ghost', title: 'The Ghost Merchant',
+    text: '"Everything must go," sighs a translucent shopkeeper. "I died with inventory."',
     choices: [
-      {
-        label: 'Pry it open', detail: 'Gain a random relic, lose 8 HP to the trap.',
-        apply(run) {
-          const relicId = rollRelic(run.rng, run.relics);
-          run.hp = Math.max(1, run.hp - 8);
-          if (!relicId) { run.gold += 60; return 'Only gold remains: +60. The trap still bites.'; }
-          run.relics.push(relicId);
-          if (relicId === 'heart_of_coal') { run.maxHp += 14; heal(run, 14); }
-          return `You claim the ${RELICS_BY_ID[relicId].name}! The trap costs 8 HP.`;
-        },
-      },
-      { label: 'Leave it', detail: 'The dead keep their things.', apply: () => 'You step over the tile, carefully.' },
+      { label: 'Buy his whole stock', detail: 'Pay 90 gold, gain a relic', fx: { gold: -90, relic: 1 } },
+      { label: 'Buy a potion crate', detail: 'Pay 35 gold, gain 2 potions', fx: { gold: -35, potion: 2 } },
+      { label: 'Haggle', detail: 'Gain 25 gold', fx: { gold: 25 } },
+    ],
+  },
+  {
+    id: 'altar', title: 'Altar of Embers',
+    text: 'An altar demands a tithe of blood or gold. The flame leans toward you, curious.',
+    choices: [
+      { label: 'Offer blood', detail: 'Lose 12 HP, gain a relic', fx: { self: 12, relic: 1 } },
+      { label: 'Offer gold', detail: 'Pay 80 gold, heal to full', fx: { gold: -80, healFull: 1 } },
+      { label: 'Refuse', detail: 'Nothing happens', fx: {} },
+    ],
+  },
+  {
+    id: 'mushrooms', title: 'The Singing Mushrooms',
+    text: 'A ring of mushrooms harmonises in a minor key. They look delicious. They look poisonous. Both.',
+    choices: [
+      { label: 'Eat the red ones', detail: 'Heal 14 HP', fx: { heal: 14 } },
+      { label: 'Eat the green ones', detail: 'Gain a Venom Flask and a card', fx: { potionId: 'poison', randomCards: 1 } },
+      { label: 'Sing along', detail: 'Upgrade a random card', fx: { upgradeRandom: 1 } },
+    ],
+  },
+  {
+    id: 'mirror', title: 'The Mirror Knight',
+    text: 'Your reflection steps out of a cracked mirror, sword raised — then lowers it, thoughtful.',
+    choices: [
+      { label: 'Trade techniques', detail: 'Remove a random card, gain a rare card', fx: { removeRandom: 1, rareCard: 1 } },
+      { label: 'Spar with yourself', detail: 'Lose 8 HP, upgrade 2 random cards', fx: { self: 8, upgradeRandom: 2 } },
+      { label: 'Bow and pass', detail: 'Gain 20 gold', fx: { gold: 20 } },
     ],
   },
 ];
 
 export function rollEvent(rng) {
-  return EVENT_LIBRARY[Math.floor(rng() * EVENT_LIBRARY.length)];
+  return rng.pick(EVENT_LIBRARY);
 }

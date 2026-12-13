@@ -1,277 +1,308 @@
-// Combat engine: turns, energy, block, statuses (Poison / Vulnerable / Weak /
-// Strength), enemy intents and relic hooks. Pure state transitions — render.js
-// draws the result and main.js paces the animations. Every mutation returns
-// "events" so the UI can float damage numbers where they happened.
+// Combat engine: turns, energy, block, statuses (Poison / Vulnerable /
+// Weak / Strength / Dexterity / Thorns / Regen), enemy intents, potions and
+// relic hooks. Mutations append to a log the UI turns into floating text,
+// particles and sound. No DOM here — main.js paces the presentation.
 
-import { makeCardInstance, resolveCard } from './cards.js';
-import { encounterFor, rollIntent, spawnEnemy } from './enemies.js';
-import { shuffle } from './random.js';
+import { resolveCard } from './cards.js';
+import { ENEMIES, scaleHp } from './enemies.js';
 
-export const BASE_ENERGY = 3;
-export const HAND_SIZE = 5;
-export const MAX_HAND = 10;
+const freshStatus = () => ({
+  poison: 0, vuln: 0, weak: 0, str: 0, dex: 0, thorns: 0, regen: 0,
+});
 
-export function hasRelic(run, id) { return run.relics.includes(id); }
-
-export function startCombat(run, kind, floor) {
-  const enemyIds = encounterFor(run.rng, floor, kind);
+export function startCombat(run, enemyIds, kind, rng) {
+  const foes = enemyIds.map((id, i) => {
+    const def = ENEMIES[id];
+    const hp = scaleHp(def.hp, kind === 'boss' ? 4 : run.floor, run.diff);
+    return {
+      uid: `${id}-${i}`, def, hp, maxHp: hp, block: 0,
+      status: freshStatus(), intent: null, moveIdx: rng.int(0, def.moves.length - 1),
+      enraged: false, summoned: false,
+    };
+  });
   const combat = {
-    kind,
-    floor,
-    turn: 0,
-    enemies: enemyIds.map((id) => spawnEnemy(run.rng, id, floor)),
-    drawPile: shuffle(run.rng, run.deck.map((c) => makeCardInstance(c.id, c.upgraded))),
-    hand: [],
-    discardPile: [],
-    exhaustPile: [],
-    energy: 0,
-    maxEnergy: BASE_ENERGY,
-    block: 0,
-    strength: 0,
-    weak: 0,
-    vulnerable: 0,
-    poison: 0,
-    blockPerTurn: 0,
-    energyPerTurn: 0,
-    log: [],
-    over: false,
-    won: false,
+    kind, foes, turn: 0, energy: 0, maxEnergy: 3,
+    drawPile: rng.shuffle(run.deck.map((c) => ({ ...c }))),
+    hand: [], discard: [], exhaustPile: [],
+    playerBlock: 0, playerStatus: freshStatus(),
+    log: [], firstAttackDone: false, damageTaken: 0, over: false, won: false,
   };
-  if (hasRelic(run, 'ember_charm')) combat.strength += 1;
-  if (hasRelic(run, 'iron_locket')) combat.block += 8;
-  if (hasRelic(run, 'venom_vial')) for (const e of combat.enemies) e.poison += 3;
-  for (const enemy of combat.enemies) rollIntent(run.rng, enemy);
-  beginPlayerTurn(run, combat, true);
+  const has = (hook) => run.relics.some((r) => r.hook === hook);
+  const amt = (hook) => (run.relics.find((r) => r.hook === hook) || {}).amt || 0;
+  if (has('combatStr')) combat.playerStatus.str += amt('combatStr');
+  if (has('combatThorns')) combat.playerStatus.thorns += amt('combatThorns');
+  if (has('combatBlock')) combat.playerBlock += amt('combatBlock');
+  if (has('energy')) combat.maxEnergy += amt('energy');
+  if (has('eliteVuln') && (kind === 'elite' || kind === 'boss')) {
+    for (const foe of foes) foe.status.vuln += amt('eliteVuln');
+  }
+  for (const foe of foes) rollIntent(combat, foe, rng);
   return combat;
 }
 
-export function drawCards(run, combat, count, events = []) {
-  for (let i = 0; i < count; i++) {
-    if (combat.hand.length >= MAX_HAND) break;
-    if (!combat.drawPile.length) {
-      if (!combat.discardPile.length) break;
-      combat.drawPile = shuffle(run.rng, combat.discardPile);
-      combat.discardPile = [];
-      events.push({ who: 'system', text: 'Discard shuffled into deck', cls: 'info' });
+export function rollIntent(combat, foe, rng) {
+  const moves = foe.def.moves;
+  foe.moveIdx = (foe.moveIdx + 1) % moves.length;
+  if (rng.chance(0.25)) foe.moveIdx = rng.int(0, moves.length - 1);
+  foe.intent = moves[foe.moveIdx];
+  return foe.intent;
+}
+
+export function intentText(foe) {
+  const m = foe.intent;
+  if (!m) return '';
+  const str = foe.status.str;
+  switch (m.kind) {
+    case 'atk': {
+      const per = Math.max(0, m.dmg + str);
+      return m.hits > 1 ? `${per} × ${m.hits}` : `${per}`;
     }
+    case 'block': return `+${m.amt}`;
+    case 'buff': return `+${m.str} Str`;
+    case 'hex': return m.weak && m.vuln ? 'Hex' : m.weak ? 'Weaken' : 'Mark';
+    case 'venom': return `${m.poison} Poison`;
+    default: return '';
+  }
+}
+
+function drawCards(combat, n, rng) {
+  for (let i = 0; i < n; i++) {
+    if (!combat.drawPile.length) {
+      if (!combat.discard.length) return;
+      combat.drawPile = rng.shuffle(combat.discard);
+      combat.discard = [];
+    }
+    if (combat.hand.length >= 10) return;
     combat.hand.push(combat.drawPile.pop());
   }
-  return events;
 }
 
-export function beginPlayerTurn(run, combat, firstTurn = false) {
-  const events = [];
-  combat.turn += 1;
-  // Poison ticks before anything else; block expires as your new turn begins.
-  if (combat.poison > 0) {
-    damagePlayer(run, combat, combat.poison, events, true);
-    combat.poison -= 1;
-  }
-  if (!firstTurn) combat.block = 0;
-  if (combat.blockPerTurn) combat.block += combat.blockPerTurn;
-  combat.maxEnergy = BASE_ENERGY + combat.energyPerTurn;
+export function beginPlayerTurn(run, combat, rng) {
+  combat.turn++;
   combat.energy = combat.maxEnergy;
-  if (firstTurn && hasRelic(run, 'sun_sigil')) combat.energy += 1;
-  let draw = HAND_SIZE;
-  if (firstTurn && hasRelic(run, 'swift_boots')) draw += 2;
-  drawCards(run, combat, draw, events);
-  combat.log.push(`— Turn ${combat.turn} —`);
-  return events;
+  combat.playerBlock = 0;
+  const st = combat.playerStatus;
+  if (st.regen > 0) {
+    run.hp = Math.min(run.maxHp, run.hp + st.regen);
+    combat.log.push({ type: 'heal', target: 'player', amt: st.regen });
+  }
+  if (st.poison > 0) {
+    run.hp -= st.poison;
+    combat.damageTaken += st.poison;
+    combat.log.push({ type: 'poisonTick', target: 'player', amt: st.poison });
+    st.poison = Math.max(0, st.poison - 1);
+  }
+  const extra = combat.turn === 1
+    ? (run.relics.find((r) => r.hook === 'firstDraw') || {}).amt || 0 : 0;
+  drawCards(combat, 5 + extra, rng);
+  checkEnd(run, combat);
 }
 
-function damageEnemy(run, combat, enemy, rawAmount, events, { ignoreBlock = false, source = 'card' } = {}) {
-  const index = combat.enemies.indexOf(enemy);
-  let amount = rawAmount;
-  if (source === 'card' && enemy.vulnerable > 0) amount = Math.floor(amount * 1.5);
-  let blocked = 0;
-  if (!ignoreBlock && enemy.block > 0) {
-    blocked = Math.min(enemy.block, amount);
-    enemy.block -= blocked;
-    amount -= blocked;
-  }
-  enemy.hp -= amount;
-  events.push({
-    who: 'enemy', index,
-    text: amount > 0 ? `-${amount}` : 'Blocked',
-    cls: source === 'poison' ? 'poison' : amount > 0 ? 'damage' : 'blocked',
+function damageFoe(run, combat, foe, raw, source) {
+  if (foe.hp <= 0) return 0;
+  let dmg = raw;
+  if (source === 'card' && foe.status.vuln > 0) dmg = Math.floor(dmg * 1.5);
+  const blocked = Math.min(foe.block, dmg);
+  foe.block -= blocked;
+  const dealt = dmg - blocked;
+  foe.hp -= dealt;
+  combat.log.push({
+    type: dealt > 0 ? 'hit' : 'blocked', target: foe.uid, amt: dealt,
+    blocked, big: dealt >= 18,
   });
-  if (enemy.hp <= 0) {
-    enemy.hp = 0;
-    events.push({ who: 'enemy', index, text: 'Slain!', cls: 'slain' });
-    combat.log.push(`${enemy.name} is slain.`);
+  if (foe.def.id === 'tyrant' && !foe.enraged && foe.hp > 0 && foe.hp <= foe.maxHp / 2) {
+    foe.enraged = true;
+    foe.status.str += 3;
+    combat.log.push({ type: 'enrage', target: foe.uid });
   }
-  return amount;
+  return dealt;
 }
 
-export function damagePlayer(run, combat, rawAmount, events, ignoreBlock = false) {
-  let amount = rawAmount;
-  if (!ignoreBlock && combat.vulnerable > 0) amount = Math.floor(amount * 1.5);
-  let blocked = 0;
-  if (!ignoreBlock && combat.block > 0) {
-    blocked = Math.min(combat.block, amount);
-    combat.block -= blocked;
-    amount -= blocked;
+function damagePlayer(run, combat, raw, attacker) {
+  let dmg = raw;
+  const blocked = Math.min(combat.playerBlock, dmg);
+  combat.playerBlock -= blocked;
+  dmg -= blocked;
+  if (dmg > 0) {
+    run.hp -= dmg;
+    combat.damageTaken += dmg;
   }
-  run.hp -= amount;
-  events.push({
-    who: 'player',
-    text: amount > 0 ? `-${amount}` : 'Blocked',
-    cls: ignoreBlock ? 'poison' : amount > 0 ? 'hurt' : 'blocked',
+  combat.log.push({
+    type: dmg > 0 ? 'playerHit' : 'blocked', target: 'player', amt: dmg, blocked,
+    big: dmg >= 15,
   });
-  if (run.hp <= 0) {
-    if (hasRelic(run, 'phoenix_feather') && !run.phoenixUsed) {
-      run.phoenixUsed = true;
-      run.hp = 1;
-      combat.log.push('The Phoenix Feather burns — you survive at 1 HP!');
-      events.push({ who: 'player', text: 'Phoenix Feather!', cls: 'heal' });
-    } else {
-      run.hp = 0;
-    }
+  if (attacker && combat.playerStatus.thorns > 0 && attacker.hp > 0) {
+    damageFoe(run, combat, attacker, combat.playerStatus.thorns, 'thorns');
   }
-  return amount;
+  return dmg;
 }
 
-export function livingEnemies(combat) {
-  return combat.enemies.filter((e) => e.hp > 0);
-}
-
-export function checkCombatEnd(run, combat) {
-  if (run.hp <= 0) { combat.over = true; combat.won = false; return true; }
-  if (livingEnemies(combat).length === 0) { combat.over = true; combat.won = true; return true; }
-  return false;
-}
-
-export function playCard(run, combat, handIndex, targetIndex = 0) {
-  const events = [];
-  const instance = combat.hand[handIndex];
-  if (!instance || combat.over) return events;
-  const card = resolveCard(instance);
-  if (card.cost > combat.energy) return events;
-  const targets = card.target === 'all'
-    ? livingEnemies(combat)
-    : card.target === 'enemy'
-      ? [combat.enemies[targetIndex]].filter((e) => e && e.hp > 0)
-      : [];
-  if (card.target === 'enemy' && !targets.length) return events;
-
+export function playCard(run, combat, handIdx, targetUid, rng) {
+  const inst = combat.hand[handIdx];
+  if (!inst) return false;
+  const card = resolveCard(inst);
+  if (card.cost > combat.energy) return false;
   combat.energy -= card.cost;
-  combat.hand.splice(handIndex, 1);
+  combat.hand.splice(handIdx, 1);
   const fx = card.fx;
-  combat.log.push(`You play ${card.name}.`);
+  const st = combat.playerStatus;
+  const targets = fx.aoe
+    ? combat.foes.filter((f) => f.hp > 0)
+    : combat.foes.filter((f) => f.uid === targetUid && f.hp > 0);
+  const fallback = combat.foes.find((f) => f.hp > 0);
+  const aimed = targets.length ? targets : (fallback ? [fallback] : []);
 
-  if (fx.damage) {
-    const hits = fx.hits || 1;
-    for (let h = 0; h < hits; h++) {
-      for (const enemy of targets) {
-        if (enemy.hp <= 0) continue;
-        let base = fx.damage + combat.strength;
-        if (combat.weak > 0) base = Math.floor(base * 0.75);
-        if (fx.execute && enemy.hp * 2 < enemy.maxHp) base *= 2;
-        const dealt = damageEnemy(run, combat, enemy, base, events);
-        if (fx.lifesteal && dealt > 0) {
-          run.hp = Math.min(run.maxHp, run.hp + dealt);
-          events.push({ who: 'player', text: `+${dealt}`, cls: 'heal' });
-        }
+  if (fx.dmg || fx.dmgPerPoison) {
+    for (const foe of aimed) {
+      const hits = fx.hits || 1;
+      for (let h = 0; h < hits; h++) {
+        let per = (fx.dmg || 0) + st.str + (fx.dmgPerPoison ? foe.status.poison : 0);
+        if (st.weak > 0) per = Math.floor(per * 0.75);
+        damageFoe(run, combat, foe, Math.max(0, per), 'card');
+      }
+    }
+    if (!combat.firstAttackDone) {
+      combat.firstAttackDone = true;
+      const vial = run.relics.find((r) => r.hook === 'firstPoison');
+      if (vial && aimed[0] && aimed[0].hp > 0) {
+        aimed[0].status.poison += vial.amt;
+        combat.log.push({ type: 'poison', target: aimed[0].uid, amt: vial.amt });
       }
     }
   }
-  for (const enemy of targets) {
-    if (enemy.hp <= 0) continue;
-    if (fx.poison) { enemy.poison += fx.poison; events.push({ who: 'enemy', index: combat.enemies.indexOf(enemy), text: `Poison ${enemy.poison}`, cls: 'poison' }); }
-    if (fx.vulnerable) { enemy.vulnerable += fx.vulnerable; events.push({ who: 'enemy', index: combat.enemies.indexOf(enemy), text: 'Vulnerable', cls: 'debuff' }); }
-    if (fx.weak) { enemy.weak += fx.weak; events.push({ who: 'enemy', index: combat.enemies.indexOf(enemy), text: 'Weak', cls: 'debuff' }); }
-    if (fx.triplePoison) {
-      enemy.poison *= 3;
-      events.push({ who: 'enemy', index: combat.enemies.indexOf(enemy), text: `Poison ${enemy.poison}!`, cls: 'poison' });
+  for (const foe of aimed) {
+    if (foe.hp <= 0) continue;
+    if (fx.poison) {
+      foe.status.poison += fx.poison;
+      combat.log.push({ type: 'poison', target: foe.uid, amt: fx.poison });
+    }
+    if (fx.vuln) foe.status.vuln += fx.vuln;
+    if (fx.weak) foe.status.weak += fx.weak;
+    if (fx.doublePoison && foe.status.poison > 0) {
+      foe.status.poison *= 2;
+      combat.log.push({ type: 'poison', target: foe.uid, amt: foe.status.poison });
     }
   }
-  if (fx.weakAll) for (const e of livingEnemies(combat)) e.weak += fx.weakAll;
-  if (fx.vulnerableAll) for (const e of livingEnemies(combat)) e.vulnerable += fx.vulnerableAll;
-  if (fx.block) { combat.block += fx.block; events.push({ who: 'player', text: `+${fx.block} Block`, cls: 'block' }); }
-  if (fx.strength) { combat.strength += fx.strength; events.push({ who: 'player', text: `+${fx.strength} Strength`, cls: 'buff' }); }
-  if (fx.blockPerTurn) combat.blockPerTurn += fx.blockPerTurn;
-  if (fx.energyPerTurn) { combat.energyPerTurn += fx.energyPerTurn; combat.energy += fx.energyPerTurn; }
+  if (fx.block || fx.blockPerCard) {
+    const gained = (fx.block || 0) + (fx.blockPerCard || 0) * combat.hand.length + st.dex;
+    combat.playerBlock += Math.max(0, gained);
+    combat.log.push({ type: 'block', target: 'player', amt: Math.max(0, gained) });
+  }
+  if (fx.str) st.str += fx.str;
+  if (fx.dex) st.dex += fx.dex;
+  if (fx.thorns) st.thorns += fx.thorns;
+  if (fx.regen) st.regen += fx.regen;
   if (fx.energy) combat.energy += fx.energy;
+  if (fx.draw) drawCards(combat, fx.draw, rng);
   if (fx.heal) {
-    const healed = Math.min(fx.heal, run.maxHp - run.hp);
-    run.hp += healed;
-    events.push({ who: 'player', text: `+${healed} HP`, cls: 'heal' });
+    run.hp = Math.min(run.maxHp, run.hp + fx.heal);
+    combat.log.push({ type: 'heal', target: 'player', amt: fx.heal });
   }
-  if (fx.draw) drawCards(run, combat, fx.draw, events);
-
-  if (fx.exhaust || card.type === 'power') combat.exhaustPile.push(instance);
-  else combat.discardPile.push(instance);
-  checkCombatEnd(run, combat);
-  return events;
+  if (fx.self) {
+    run.hp -= fx.self;
+    combat.damageTaken += fx.self;
+    combat.log.push({ type: 'playerHit', target: 'player', amt: fx.self, blocked: 0 });
+  }
+  if (card.type === 'power' || fx.exhaust) combat.exhaustPile.push(inst);
+  else combat.discard.push(inst);
+  combat.log.push({ type: 'played', card: card.name });
+  checkEnd(run, combat);
+  return true;
 }
 
-// Discard the hand and tick down the player's own debuffs.
-export function endPlayerTurn(run, combat) {
-  combat.discardPile.push(...combat.hand);
+export function usePotion(run, combat, potion, targetUid, rng) {
+  const fx = potion.fx;
+  const foe = combat.foes.find((f) => f.uid === targetUid && f.hp > 0)
+    || combat.foes.find((f) => f.hp > 0);
+  if (fx.dmg && foe) damageFoe(run, combat, foe, fx.dmg, 'potion');
+  if (fx.poison && foe) {
+    foe.status.poison += fx.poison;
+    combat.log.push({ type: 'poison', target: foe.uid, amt: fx.poison });
+  }
+  if (fx.block) combat.playerBlock += fx.block;
+  if (fx.str) combat.playerStatus.str += fx.str;
+  if (fx.energy) combat.energy += fx.energy;
+  if (fx.draw) drawCards(combat, fx.draw, rng);
+  if (fx.heal) {
+    run.hp = Math.min(run.maxHp, run.hp + fx.heal);
+    combat.log.push({ type: 'heal', target: 'player', amt: fx.heal });
+  }
+  combat.log.push({ type: 'potion', card: potion.name });
+  checkEnd(run, combat);
+}
+
+export function endPlayerTurn(run, combat, rng) {
+  combat.discard.push(...combat.hand);
   combat.hand = [];
-  if (combat.weak > 0) combat.weak -= 1;
-  if (combat.vulnerable > 0) combat.vulnerable -= 1;
-  // Enemy block expires as their turn begins; poison bites first.
-  const events = [];
-  for (const enemy of livingEnemies(combat)) {
-    enemy.block = 0;
-    if (enemy.poison > 0) {
-      damageEnemy(run, combat, enemy, enemy.poison, events, { ignoreBlock: true, source: 'poison' });
-      enemy.poison -= 1;
-    }
-  }
-  checkCombatEnd(run, combat);
-  return events;
-}
+  const pst = combat.playerStatus;
+  if (pst.vuln > 0) pst.vuln--;
+  if (pst.weak > 0) pst.weak--;
 
-// One enemy performs the intent it telegraphed, then rolls its next one.
-export function actEnemy(run, combat, enemy) {
-  const events = [];
-  if (enemy.hp <= 0 || combat.over) return events;
-  const move = enemy.intent || { kind: 'attack', value: 5 };
-  const index = combat.enemies.indexOf(enemy);
-  if (move.kind === 'attack') {
-    const hits = move.hits || 1;
-    for (let h = 0; h < hits; h++) {
-      let perHit = move.value + enemy.strength;
-      if (enemy.weak > 0) perHit = Math.floor(perHit * 0.75);
-      const dealt = damagePlayer(run, combat, perHit, events);
-      combat.log.push(`${enemy.name} hits you for ${dealt}.`);
-      if (dealt > 0 && hasRelic(run, 'thorn_brace')) {
-        damageEnemy(run, combat, enemy, 3, events, { ignoreBlock: true, source: 'thorns' });
+  for (const foe of combat.foes) {
+    if (foe.hp <= 0 || combat.over) continue;
+    const st = foe.status;
+    if (st.poison > 0) {
+      foe.hp -= st.poison;
+      combat.log.push({ type: 'poisonTick', target: foe.uid, amt: st.poison });
+      st.poison = Math.max(0, st.poison - 1);
+      if (foe.hp <= 0) { checkEnd(run, combat); continue; }
+    }
+    foe.block = 0;
+    const m = foe.intent;
+    if (m) {
+      if (m.kind === 'atk') {
+        for (let h = 0; h < (m.hits || 1); h++) {
+          let per = m.dmg + st.str;
+          if (st.weak > 0) per = Math.floor(per * 0.75);
+          if (run.relics.some((r) => r.hook === 'energy')) per = Math.ceil(per * 1.1);
+          if (run.diff === 'inferno') per = Math.ceil(per * 1.08);
+          damagePlayer(run, combat, Math.max(0, per), foe);
+          if (run.hp <= 0) break;
+        }
+      } else if (m.kind === 'block') {
+        foe.block += m.amt;
+        combat.log.push({ type: 'block', target: foe.uid, amt: m.amt });
+      } else if (m.kind === 'buff') {
+        st.str += m.str;
+        combat.log.push({ type: 'buff', target: foe.uid, amt: m.str });
+      } else if (m.kind === 'hex') {
+        if (m.weak) pst.weak += m.weak;
+        if (m.vuln) pst.vuln += m.vuln;
+        combat.log.push({ type: 'hex', target: 'player' });
+      } else if (m.kind === 'venom') {
+        pst.poison += m.poison;
+        combat.log.push({ type: 'poison', target: 'player', amt: m.poison });
       }
-      if (run.hp <= 0 || enemy.hp <= 0) break;
     }
-    if (move.poisonPlayer && run.hp > 0) {
-      combat.poison += move.poisonPlayer;
-      events.push({ who: 'player', text: `Poison ${combat.poison}`, cls: 'poison' });
-    }
-    if (move.block) enemy.block += move.block;
-  } else if (move.kind === 'block') {
-    enemy.block += move.value;
-    events.push({ who: 'enemy', index, text: `+${move.value} Block`, cls: 'block' });
-    combat.log.push(`${enemy.name} braces behind ${move.value} Block.`);
-  } else if (move.kind === 'buff') {
-    enemy.strength += move.strength || 0;
-    if (move.block) enemy.block += move.block;
-    events.push({ who: 'enemy', index, text: `+${move.strength || 0} Strength`, cls: 'buff' });
-    combat.log.push(`${enemy.name} grows stronger.`);
-  } else if (move.kind === 'debuff') {
-    if (move.weak) combat.weak += move.weak;
-    if (move.vulnerable) combat.vulnerable += move.vulnerable;
-    events.push({ who: 'player', text: move.vulnerable ? 'Vulnerable!' : 'Weakened!', cls: 'debuff' });
-    combat.log.push(`${enemy.name} hexes you.`);
+    if (st.vuln > 0) st.vuln--;
+    if (st.weak > 0) st.weak--;
+    rollIntent(combat, foe, rng);
+    checkEnd(run, combat);
   }
-  if (enemy.weak > 0) enemy.weak -= 1;
-  if (enemy.vulnerable > 0) enemy.vulnerable -= 1;
-  if (enemy.hp > 0) rollIntent(run.rng, enemy);
-  checkCombatEnd(run, combat);
-  return events;
+  if (!combat.over) beginPlayerTurn(run, combat, rng);
 }
 
-export function combatGoldReward(run, combat) {
-  const base = combat.kind === 'boss' ? 0
-    : combat.kind === 'elite' ? 55 + Math.floor(run.rng() * 25)
-      : 18 + Math.floor(run.rng() * 14) + combat.floor * 2;
-  return hasRelic(run, 'greedy_coin') ? Math.floor(base * 1.4) : base;
+export function checkEnd(run, combat) {
+  if (combat.over) return;
+  if (run.hp <= 0) {
+    const feather = run.relics.find((r) => r.hook === 'revive' && !run.revived);
+    if (feather) {
+      run.revived = true;
+      run.hp = Math.max(1, Math.round(run.maxHp * feather.amt));
+      combat.log.push({ type: 'revive', target: 'player', amt: run.hp });
+      return;
+    }
+    run.hp = 0;
+    combat.over = true;
+    combat.won = false;
+    return;
+  }
+  if (combat.foes.every((f) => f.hp <= 0)) {
+    combat.over = true;
+    combat.won = true;
+  }
+}
+
+export function maxPoisonOnFoe(combat) {
+  return Math.max(0, ...combat.foes.map((f) => f.status.poison));
 }

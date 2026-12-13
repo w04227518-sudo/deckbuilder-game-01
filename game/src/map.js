@@ -1,73 +1,79 @@
-// The descent map: 11 branching floors of rooms, then the Tyrant's throne.
-// Node kinds: battle, elite, rest, shop, event, boss.
+// The descent map: 12 floors of branching rooms, then the Tyrant's throne.
+// Columns are floors; each node links to 1-2 nodes on the next floor.
 
-import { weightedPick } from './random.js';
+export const FLOORS = 12;
+const LANES = 3;
 
-export const MAP_FLOORS = 11; // floors 0..10, boss sits above floor 10
-export const NODE_LABELS = {
-  battle: 'Battle', elite: 'Elite', rest: 'Rest', shop: 'Shop', event: 'Mystery', boss: 'BOSS',
-};
-
-function kindForFloor(rng, floor, column) {
-  if (floor === 0) return 'battle';
-  if (floor === MAP_FLOORS - 1) return column === 1 ? 'rest' : weightedPick(rng, [['battle', 5], ['shop', 3], ['event', 2]]);
-  if (floor === 5) return ['rest', 'shop', 'elite'][column % 3];
-  if (floor < 3) return weightedPick(rng, [['battle', 7], ['event', 2], ['shop', 1]]);
-  return weightedPick(rng, [['battle', 5], ['elite', 2], ['event', 2], ['rest', 1], ['shop', 1]]);
+function kindFor(rng, floor) {
+  if (floor === 1) return 'battle';
+  if (floor === FLOORS) return rng.chance(0.5) ? 'rest' : 'shop';
+  return rng.weighted([
+    ['battle', 46], ['elite', 13], ['rest', 12], ['shop', 10], ['event', 19],
+  ]);
 }
 
 export function generateMap(rng) {
-  const floors = [];
-  for (let floor = 0; floor < MAP_FLOORS; floor++) {
-    const width = floor === 0 ? 3 : 3;
-    const nodes = [];
-    for (let column = 0; column < width; column++) {
-      nodes.push({
-        id: `f${floor}c${column}`,
-        floor, column,
-        kind: kindForFloor(rng, floor, column),
-        // slight horizontal jitter so routes read as a hand-drawn path, not a grid
-        x: 0.22 + column * 0.28 + (rng() - 0.5) * 0.05,
-        next: [],
-        visited: false,
-      });
-    }
-    floors.push(nodes);
+  const columns = [];
+  for (let floor = 1; floor <= FLOORS; floor++) {
+    const lanes = floor === 1 ? [1] : [0, 1, 2].filter(() => rng.chance(0.88));
+    if (!lanes.length) lanes.push(1);
+    columns.push(lanes.map((lane) => ({
+      id: `f${floor}l${lane}`, floor, lane,
+      kind: kindFor(rng, floor), next: [], done: false,
+    })));
   }
-  // Connect each node to the same or neighbouring column on the floor above,
-  // and make sure every node above has at least one way in.
-  for (let floor = 0; floor < MAP_FLOORS - 1; floor++) {
-    for (const node of floors[floor]) {
-      const targets = [node.column];
-      if (node.column > 0 && rng() < 0.65) targets.push(node.column - 1);
-      if (node.column < 2 && rng() < 0.65) targets.push(node.column + 1);
-      node.next = [...new Set(targets)].map((c) => floors[floor + 1][c].id);
+  // Guarantee at least two elites and two rests somewhere in the middle.
+  const mid = columns.slice(3, 10).flat();
+  const ensure = (kind, count) => {
+    let have = mid.filter((n) => n.kind === kind).length;
+    let guard = 0;
+    while (have < count && guard++ < 60) {
+      const node = rng.pick(mid);
+      if (node.kind === 'battle' || node.kind === 'event') {
+        node.kind = kind;
+        have++;
+      }
     }
-    for (const above of floors[floor + 1]) {
-      const reachable = floors[floor].some((n) => n.next.includes(above.id));
-      if (!reachable) {
-        const nearest = floors[floor].reduce((best, n) =>
-          Math.abs(n.column - above.column) < Math.abs(best.column - above.column) ? n : best);
-        nearest.next.push(above.id);
+  };
+  ensure('elite', 2);
+  ensure('rest', 2);
+
+  for (let f = 0; f < columns.length - 1; f++) {
+    for (const node of columns[f]) {
+      const targets = columns[f + 1]
+        .filter((n) => Math.abs(n.lane - node.lane) <= 1);
+      const pool = targets.length ? targets : columns[f + 1];
+      node.next = [rng.pick(pool).id];
+      if (pool.length > 1 && rng.chance(0.45)) {
+        const extra = rng.pick(pool).id;
+        if (!node.next.includes(extra)) node.next.push(extra);
+      }
+    }
+    // Every node on the next floor must be reachable from somewhere.
+    for (const node of columns[f + 1]) {
+      if (!columns[f].some((n) => n.next.includes(node.id))) {
+        const from = columns[f].reduce((best, n) =>
+          Math.abs(n.lane - node.lane) < Math.abs(best.lane - node.lane) ? n : best);
+        from.next.push(node.id);
       }
     }
   }
-  const boss = { id: 'boss', floor: MAP_FLOORS, column: 1, kind: 'boss', x: 0.5, next: [], visited: false };
-  for (const node of floors[MAP_FLOORS - 1]) node.next = ['boss'];
-  return { floors, boss };
-}
-
-export function allNodes(map) {
-  return [...map.floors.flat(), map.boss];
+  const boss = { id: 'boss', floor: FLOORS + 1, lane: 1, kind: 'boss', next: [], done: false };
+  for (const node of columns[FLOORS - 1]) node.next = ['boss'];
+  return { columns, boss };
 }
 
 export function nodeById(map, id) {
-  return allNodes(map).find((n) => n.id === id);
+  if (id === 'boss') return map.boss;
+  for (const col of map.columns) {
+    const found = col.find((n) => n.id === id);
+    if (found) return found;
+  }
+  return null;
 }
 
-// Which nodes the player may step to right now.
-export function reachableNodeIds(run) {
-  if (!run.currentNodeId) return run.map.floors[0].map((n) => n.id);
-  const current = nodeById(run.map, run.currentNodeId);
-  return current ? current.next : [];
+export function reachableFrom(map, currentId) {
+  if (!currentId) return map.columns[0].map((n) => n.id);
+  const node = nodeById(map, currentId);
+  return node ? node.next.slice() : [];
 }

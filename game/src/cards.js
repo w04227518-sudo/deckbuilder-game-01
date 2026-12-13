@@ -1,130 +1,102 @@
-// The card library: 26 original cards across attack / skill / power, three rarities.
-// Effects are data; combat.js interprets them. `up` is merged over the base card when upgraded.
+// The card library: 40 original cards. Effects are plain data; combat.js
+// interprets them. `up` overrides fields when a card is upgraded at a shrine.
+// fx keys: dmg/hits (per hit), aoe (hit everyone), block, poison, vuln, weak,
+// str, dex, draw, energy, heal, thorns, regen, self (lose HP), exhaust,
+// retain (stay in hand), gold, doublePoison, dmgPerPoison, blockPerCard.
 
-export const RARITY_COLORS = { starter: '#9aa7b4', common: '#e8e3d5', uncommon: '#6fd3e7', rare: '#ffc857' };
-
-function card(id, name, cost, type, rarity, target, art, text, fx, upText, upFx) {
-  return { id, name, cost, type, rarity, target, art, text, fx, upText, upFx: upFx || {} };
-}
+const C = (id, name, cost, type, rarity, icon, fx, up, text) =>
+  ({ id, name, cost, type, rarity, icon, fx, up: up || {}, text });
 
 export const CARD_LIBRARY = [
-  // --- starters ---
-  card('ember_strike', 'Ember Strike', 1, 'attack', 'starter', 'enemy', 'flame',
-    'Deal 6 damage.', { damage: 6 }, 'Deal 9 damage.', { damage: 9 }),
-  card('ash_guard', 'Ash Guard', 1, 'skill', 'starter', 'none', 'shield',
-    'Gain 5 Block.', { block: 5 }, 'Gain 8 Block.', { block: 8 }),
-  card('spark_toss', 'Spark Toss', 0, 'attack', 'starter', 'enemy', 'spark',
-    'Deal 3 damage. Draw 1 card.', { damage: 3, draw: 1 }, 'Deal 5 damage. Draw 1 card.', { damage: 5 }),
-
-  // --- common attacks ---
-  card('cinder_slash', 'Cinder Slash', 1, 'attack', 'common', 'enemy', 'blade',
-    'Deal 8 damage.', { damage: 8 }, 'Deal 11 damage.', { damage: 11 }),
-  card('twin_fangs', 'Twin Fangs', 1, 'attack', 'common', 'enemy', 'fangs',
-    'Deal 4 damage twice.', { damage: 4, hits: 2 }, 'Deal 5 damage twice.', { damage: 5 }),
-  card('venom_dart', 'Venom Dart', 1, 'attack', 'common', 'enemy', 'dart',
-    'Deal 4 damage. Apply 3 Poison.', { damage: 4, poison: 3 }, 'Deal 6 damage. Apply 4 Poison.', { damage: 6, poison: 4 }),
-  card('low_sweep', 'Low Sweep', 1, 'attack', 'common', 'enemy', 'wave',
-    'Deal 5 damage. Apply 1 Weak.', { damage: 5, weak: 1 }, 'Deal 7 damage. Apply 2 Weak.', { damage: 7, weak: 2 }),
-  card('shatter_blow', 'Shatter Blow', 2, 'attack', 'common', 'enemy', 'hammer',
-    'Deal 14 damage.', { damage: 14 }, 'Deal 18 damage.', { damage: 18 }),
-  card('ember_arc', 'Ember Arc', 1, 'attack', 'common', 'all', 'arc',
-    'Deal 5 damage to ALL enemies.', { damage: 5 }, 'Deal 7 damage to ALL enemies.', { damage: 7 }),
-
-  // --- common skills ---
-  card('stone_skin', 'Stone Skin', 1, 'skill', 'common', 'none', 'stone',
-    'Gain 8 Block.', { block: 8 }, 'Gain 11 Block.', { block: 11 }),
-  card('quick_step', 'Quick Step', 0, 'skill', 'common', 'none', 'boot',
-    'Gain 3 Block. Draw 1 card.', { block: 3, draw: 1 }, 'Gain 5 Block. Draw 1 card.', { block: 5 }),
-  card('deep_breath', 'Deep Breath', 0, 'skill', 'common', 'none', 'wind',
-    'Gain 1 Energy. Exhaust.', { energy: 1, exhaust: true }, 'Gain 2 Energy. Exhaust.', { energy: 2 }),
-  card('smoke_veil', 'Smoke Veil', 1, 'skill', 'common', 'none', 'smoke',
-    'Gain 6 Block. Apply 1 Weak to ALL enemies.', { block: 6, weakAll: 1 },
-    'Gain 9 Block. Apply 1 Weak to ALL enemies.', { block: 9 }),
-  card('field_tonic', 'Field Tonic', 1, 'skill', 'common', 'none', 'flask',
-    'Heal 6 HP. Exhaust.', { heal: 6, exhaust: true }, 'Heal 10 HP. Exhaust.', { heal: 10 }),
-
-  // --- uncommon ---
-  card('kindled_rage', 'Kindled Rage', 1, 'power', 'uncommon', 'none', 'rage',
-    'Gain 2 Strength.', { strength: 2 }, 'Gain 3 Strength.', { strength: 3 }),
-  card('expose', 'Expose', 1, 'skill', 'uncommon', 'enemy', 'eye',
-    'Apply 2 Vulnerable.', { vulnerable: 2 }, 'Apply 3 Vulnerable.', { vulnerable: 3 }),
-  card('toxic_cloud', 'Toxic Cloud', 2, 'skill', 'uncommon', 'all', 'cloud',
-    'Apply 4 Poison to ALL enemies.', { poison: 4 }, 'Apply 6 Poison to ALL enemies.', { poison: 6 }),
-  card('flurry', 'Flurry of Coals', 2, 'attack', 'uncommon', 'enemy', 'coals',
-    'Deal 3 damage 4 times.', { damage: 3, hits: 4 }, 'Deal 4 damage 4 times.', { damage: 4 }),
-  card('guardian_stance', 'Guardian Stance', 2, 'power', 'uncommon', 'none', 'banner',
-    'At the start of your turn, gain 4 Block.', { blockPerTurn: 4 },
-    'At the start of your turn, gain 6 Block.', { blockPerTurn: 6 }),
-  card('second_wind', 'Second Wind', 1, 'skill', 'uncommon', 'none', 'wind',
-    'Draw 3 cards.', { draw: 3 }, 'Draw 4 cards.', { draw: 4 }),
-  card('leeching_edge', 'Leeching Edge', 1, 'attack', 'uncommon', 'enemy', 'leech',
-    'Deal 7 damage. Heal HP equal to unblocked damage.', { damage: 7, lifesteal: true },
-    'Deal 10 damage. Heal HP equal to unblocked damage.', { damage: 10 }),
-  card('mirror_wall', 'Mirror Wall', 2, 'skill', 'uncommon', 'none', 'mirror',
-    'Gain 12 Block. Draw 1 card.', { block: 12, draw: 1 }, 'Gain 16 Block. Draw 1 card.', { block: 16 }),
-
-  // --- rare ---
-  card('inferno', 'Inferno', 3, 'attack', 'rare', 'all', 'inferno',
-    'Deal 16 damage to ALL enemies. Apply 2 Vulnerable to ALL.', { damage: 16, vulnerableAll: 2 },
-    'Deal 20 damage to ALL enemies. Apply 2 Vulnerable to ALL.', { damage: 20 }),
-  card('phoenix_heart', 'Phoenix Heart', 2, 'power', 'rare', 'none', 'phoenix',
-    'Gain 1 extra Energy each turn.', { energyPerTurn: 1 }, 'Gain 1 extra Energy each turn. Draw 1 card now.', { draw: 1 }),
-  card('executioner', 'Executioner', 2, 'attack', 'rare', 'enemy', 'axe',
-    'Deal 12 damage. Double damage if the enemy is below half HP.', { damage: 12, execute: true },
-    'Deal 16 damage. Double damage if the enemy is below half HP.', { damage: 16 }),
-  card('plague_bloom', 'Plague Bloom', 2, 'skill', 'rare', 'enemy', 'bloom',
-    'Triple the enemy\u2019s Poison.', { triplePoison: true }, 'Triple the enemy\u2019s Poison. Draw 2 cards.', { draw: 2 }),
-  card('aegis_of_dawn', 'Aegis of Dawn', 3, 'skill', 'rare', 'none', 'sun',
-    'Gain 20 Block. Gain 1 Strength.', { block: 20, strength: 1 },
-    'Gain 26 Block. Gain 2 Strength.', { block: 26, strength: 2 }),
+  // --- starter & commons ---
+  C('slash', 'Cinder Slash', 1, 'attack', 'common', 'blade', { dmg: 7 }, { dmg: 10 }, 'Deal 7 damage.'),
+  C('guard', 'Ash Guard', 1, 'skill', 'common', 'shield', { block: 6 }, { block: 9 }, 'Gain 6 Block.'),
+  C('dart', 'Venom Dart', 1, 'attack', 'common', 'dart', { dmg: 4, poison: 3 }, { dmg: 5, poison: 5 }, 'Deal 4 damage. Apply 3 Poison.'),
+  C('fangs', 'Twin Fangs', 1, 'attack', 'common', 'fangs', { dmg: 4, hits: 2 }, { dmg: 5, hits: 2 }, 'Deal 4 damage twice.'),
+  C('skin', 'Stone Skin', 1, 'skill', 'common', 'stone', { block: 8 }, { block: 12 }, 'Gain 8 Block.'),
+  C('ember', 'Ember Toss', 0, 'attack', 'common', 'flame', { dmg: 4 }, { dmg: 7 }, 'Deal 4 damage.'),
+  C('sweep', 'Sweeping Arc', 1, 'attack', 'common', 'arc', { dmg: 5, aoe: 1 }, { dmg: 8, aoe: 1 }, 'Deal 5 damage to ALL enemies.'),
+  C('brace', 'Brace', 1, 'skill', 'common', 'shield', { block: 5, draw: 1 }, { block: 8, draw: 1 }, 'Gain 5 Block. Draw 1 card.'),
+  C('jab', 'Needle Jab', 0, 'attack', 'common', 'dart', { dmg: 3, vuln: 1 }, { dmg: 4, vuln: 2 }, 'Deal 3 damage. Apply 1 Vulnerable.'),
+  C('shove', 'Shove', 1, 'attack', 'common', 'fist', { dmg: 6, weak: 1 }, { dmg: 9, weak: 2 }, 'Deal 6 damage. Apply 1 Weak.'),
+  C('kindle', 'Kindle', 1, 'skill', 'common', 'flame', { energy: 1, draw: 1, exhaust: 1 }, { energy: 2, draw: 1, exhaust: 1 }, 'Gain 1 Energy. Draw 1. Exhaust.'),
+  C('salve', 'Field Salve', 1, 'skill', 'common', 'heart', { heal: 6, exhaust: 1 }, { heal: 10, exhaust: 1 }, 'Heal 6 HP. Exhaust.'),
+  C('spikes', 'Briar Coat', 1, 'skill', 'common', 'thorn', { thorns: 3, block: 4 }, { thorns: 5, block: 6 }, 'Gain 4 Block and 3 Thorns this combat.'),
+  C('lunge', 'Flame Lunge', 2, 'attack', 'common', 'blade', { dmg: 13 }, { dmg: 18 }, 'Deal 13 damage.'),
+  C('wall', 'Basalt Wall', 2, 'skill', 'common', 'stone', { block: 15 }, { block: 20 }, 'Gain 15 Block.'),
+  C('cloud', 'Spore Cloud', 1, 'skill', 'common', 'spore', { poison: 2, aoe: 1 }, { poison: 4, aoe: 1 }, 'Apply 2 Poison to ALL enemies.'),
+  // --- uncommons ---
+  C('rage', 'Kindled Rage', 1, 'power', 'uncommon', 'mask', { str: 2 }, { str: 3 }, 'Gain 2 Strength.'),
+  C('footwork', 'Ashen Footwork', 1, 'power', 'uncommon', 'boot', { dex: 2 }, { dex: 3 }, 'Gain 2 Dexterity.'),
+  C('venomblade', 'Venom Blade', 1, 'attack', 'uncommon', 'blade', { dmg: 6, poison: 4 }, { dmg: 8, poison: 6 }, 'Deal 6 damage. Apply 4 Poison.'),
+  C('catalyst', 'Catalyst', 1, 'skill', 'uncommon', 'flask', { doublePoison: 1, exhaust: 1 }, { doublePoison: 1, exhaust: 1, cost: 0 }, 'Double an enemy\'s Poison. Exhaust.'),
+  C('flurry', 'Ember Flurry', 2, 'attack', 'uncommon', 'arc', { dmg: 3, hits: 4 }, { dmg: 4, hits: 4 }, 'Deal 3 damage 4 times.'),
+  C('drain', 'Soul Drain', 1, 'attack', 'uncommon', 'heart', { dmg: 7, heal: 3 }, { dmg: 10, heal: 5 }, 'Deal 7 damage. Heal 3 HP.'),
+  C('bulwark', 'Bulwark', 1, 'skill', 'uncommon', 'shield', { blockPerCard: 2, block: 3 }, { blockPerCard: 3, block: 4 }, 'Gain 3 Block, +2 per card in hand.'),
+  C('hexmark', 'Hex Mark', 1, 'skill', 'uncommon', 'eye', { vuln: 2, weak: 2 }, { vuln: 3, weak: 3 }, 'Apply 2 Vulnerable and 2 Weak.'),
+  C('adrenal', 'Adrenaline', 0, 'skill', 'uncommon', 'bolt', { energy: 1, draw: 2, exhaust: 1 }, { energy: 1, draw: 3, exhaust: 1 }, 'Gain 1 Energy. Draw 2. Exhaust.'),
+  C('regen', 'Phoenix Blood', 1, 'power', 'uncommon', 'flame', { regen: 2 }, { regen: 3 }, 'Heal 2 HP at the start of each turn.'),
+  C('reckless', 'Reckless Pyre', 2, 'attack', 'uncommon', 'flame', { dmg: 20, self: 4 }, { dmg: 27, self: 4 }, 'Deal 20 damage. Lose 4 HP.'),
+  C('mirror', 'Mirror Stance', 1, 'skill', 'uncommon', 'mirror', { block: 7, thorns: 2, draw: 1 }, { block: 10, thorns: 3, draw: 1 }, 'Gain 7 Block, 2 Thorns. Draw 1.'),
+  C('poisonrain', 'Poison Rain', 2, 'attack', 'uncommon', 'spore', { dmg: 6, poison: 3, aoe: 1 }, { dmg: 9, poison: 4, aoe: 1 }, 'Deal 6 damage and 3 Poison to ALL.'),
+  C('tactics', 'Battle Tactics', 1, 'skill', 'uncommon', 'eye', { draw: 3 }, { draw: 4 }, 'Draw 3 cards.'),
+  C('ironwill', 'Iron Will', 2, 'power', 'uncommon', 'stone', { dex: 1, str: 1, block: 6 }, { dex: 2, str: 2, block: 8 }, 'Gain 1 Strength, 1 Dexterity, 6 Block.'),
+  C('execute', 'Executioner', 2, 'attack', 'uncommon', 'blade', { dmg: 10, dmgPerPoison: 1 }, { dmg: 14, dmgPerPoison: 1 }, 'Deal 10 damage, +1 per Poison on target.'),
+  // --- rares ---
+  C('inferno', 'Inferno', 3, 'attack', 'rare', 'flame', { dmg: 16, aoe: 1, vuln: 1 }, { dmg: 22, aoe: 1, vuln: 2 }, 'Deal 16 damage to ALL. Apply 1 Vulnerable.'),
+  C('avatar', 'Ember Avatar', 3, 'power', 'rare', 'mask', { str: 3, dex: 2, regen: 1 }, { str: 4, dex: 3, regen: 2, cost: 2 }, 'Gain 3 Strength, 2 Dexterity, 1 Regen.'),
+  C('thornlord', 'Thornlord', 2, 'power', 'rare', 'thorn', { thorns: 6 }, { thorns: 9 }, 'Gain 6 Thorns.'),
+  C('deathbloom', 'Death Bloom', 2, 'skill', 'rare', 'spore', { poison: 8, aoe: 1, exhaust: 1 }, { poison: 12, aoe: 1, exhaust: 1 }, 'Apply 8 Poison to ALL. Exhaust.'),
+  C('phoenix', 'Phoenix Rebirth', 2, 'skill', 'rare', 'heart', { heal: 16, exhaust: 1 }, { heal: 24, exhaust: 1 }, 'Heal 16 HP. Exhaust.'),
+  C('storm', 'Blade Storm', 3, 'attack', 'rare', 'arc', { dmg: 5, hits: 6 }, { dmg: 6, hits: 6 }, 'Deal 5 damage 6 times.'),
+  C('overcharge', 'Overcharge', 0, 'skill', 'rare', 'bolt', { energy: 2, draw: 2, self: 3, exhaust: 1 }, { energy: 3, draw: 2, self: 3, exhaust: 1 }, 'Gain 2 Energy. Draw 2. Lose 3 HP. Exhaust.'),
+  C('tyrantbane', 'Tyrantbane', 2, 'attack', 'rare', 'crown', { dmg: 18, vuln: 2 }, { dmg: 25, vuln: 3 }, 'Deal 18 damage. Apply 2 Vulnerable.'),
 ];
 
 export const CARDS_BY_ID = Object.fromEntries(CARD_LIBRARY.map((c) => [c.id, c]));
 
-export function startingDeck() {
+export function resolveCard(inst) {
+  const base = CARDS_BY_ID[inst.id];
+  if (!inst.up) return { ...base, fx: base.fx, up: false };
+  const fx = { ...base.fx, ...base.up };
+  const cost = fx.cost !== undefined ? fx.cost : base.cost;
+  delete fx.cost;
+  return { ...base, fx, cost, up: true, name: base.name + '+' };
+}
+
+export function makeCardInstance(id, up = false) {
+  return { id, up };
+}
+
+export function starterDeck() {
   return [
-    'ember_strike', 'ember_strike', 'ember_strike', 'ember_strike',
-    'ash_guard', 'ash_guard', 'ash_guard', 'ash_guard',
-    'spark_toss', 'spark_toss',
-  ].map((id) => makeCardInstance(id));
+    ...Array.from({ length: 5 }, () => makeCardInstance('slash')),
+    ...Array.from({ length: 4 }, () => makeCardInstance('guard')),
+    makeCardInstance('dart'),
+    makeCardInstance('fangs'),
+  ];
 }
 
-let instanceCounter = 0;
-export function makeCardInstance(id, upgraded = false) {
-  return { uid: ++instanceCounter, id, upgraded };
-}
+const REWARD_POOL = CARD_LIBRARY.filter((c) => !['slash', 'guard'].includes(c.id));
 
-// A card instance resolved to displayable / playable numbers.
-export function resolveCard(instance) {
-  const base = CARDS_BY_ID[instance.id];
-  const fx = instance.upgraded ? { ...base.fx, ...base.upFx } : { ...base.fx };
-  return {
-    ...base,
-    uid: instance.uid,
-    upgraded: instance.upgraded,
-    name: instance.upgraded ? `${base.name}+` : base.name,
-    text: instance.upgraded ? base.upText : base.text,
-    fx,
-  };
-}
-
-export function rollCardRewards(rng, count, elite = false) {
-  const pool = CARD_LIBRARY.filter((c) => c.rarity !== 'starter');
-  const weights = elite
-    ? { common: 35, uncommon: 45, rare: 20 }
-    : { common: 60, uncommon: 32, rare: 8 };
-  const chosen = [];
+export function rollCardRewards(rng, count = 3, rareBoost = 0) {
+  const picks = [];
+  const used = new Set();
   let guard = 0;
-  while (chosen.length < count && guard++ < 200) {
-    let roll = rng() * 100;
-    let rarity = 'common';
-    for (const [r, w] of Object.entries(weights)) {
-      roll -= w;
-      if (roll <= 0) { rarity = r; break; }
-    }
-    const options = pool.filter((c) => c.rarity === rarity && !chosen.includes(c.id));
-    if (!options.length) continue;
-    chosen.push(options[Math.floor(rng() * options.length)].id);
+  while (picks.length < count && guard++ < 200) {
+    const rarity = rng.weighted([
+      ['common', 58], ['uncommon', 32], ['rare', 10 + rareBoost],
+    ]);
+    const pool = REWARD_POOL.filter((c) => c.rarity === rarity && !used.has(c.id));
+    if (!pool.length) continue;
+    const card = rng.pick(pool);
+    used.add(card.id);
+    picks.push(makeCardInstance(card.id));
   }
-  return chosen;
+  return picks;
+}
+
+export function cardNeedsTarget(card) {
+  const fx = card.fx;
+  return !fx.aoe && (fx.dmg || fx.poison || fx.vuln || fx.weak || fx.doublePoison);
 }

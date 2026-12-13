@@ -1,99 +1,115 @@
-// Deterministic screenshot states: ?shot=battle|map|reward|boss&seed=N builds a
-// real mid-run position through the game's own systems, so screenshots are
-// honest renders of actual gameplay states.
+// Deterministic screenshot states: ?shot=start|play|deep|end&seed=N builds
+// a real position through the game's own systems (new run, real combat,
+// real statuses), so screenshots are honest renders of actual gameplay.
 
-import { makeCardInstance, startingDeck } from './cards.js';
-import { startCombat } from './combat.js';
-import { rollIntent, spawnEnemy } from './enemies.js';
-import { generateMap, nodeById } from './map.js';
+import { makeCardInstance } from './cards.js';
+import { RELIC_LIBRARY } from './relics.js';
+import { startCombat, beginPlayerTurn } from './combat.js';
 import { makeRng } from './random.js';
 
-export function freshRun(seed) {
-  const rng = makeRng(seed);
-  return {
-    rng, seed,
-    hp: 72, maxHp: 72, gold: 99,
-    deck: startingDeck(),
-    relics: [],
-    map: generateMap(rng),
-    currentNodeId: null,
-    floor: 0,
-    kills: 0, cardsPlayed: 0,
-    phoenixUsed: false,
-  };
+function dressRun(G) {
+  const run = G.run;
+  run.hp = 53;
+  run.maxHp = 72;
+  run.gold = 148;
+  run.floor = 6;
+  run.relics = [RELIC_LIBRARY[0], RELIC_LIBRARY[1]];
+  run.potions = ['fire', 'block'];
+  run.deck.push(
+    makeCardInstance('venomblade'), makeCardInstance('rage'),
+    makeCardInstance('sweep', true), makeCardInstance('catalyst'),
+    makeCardInstance('flurry'), makeCardInstance('mirror'),
+    makeCardInstance('tactics'),
+  );
 }
 
-function grownDeck() {
-  return [
-    ...startingDeck(),
-    makeCardInstance('cinder_slash'), makeCardInstance('venom_dart'),
-    makeCardInstance('stone_skin', true), makeCardInstance('kindled_rage'),
-    makeCardInstance('twin_fangs'), makeCardInstance('expose'),
-    makeCardInstance('ember_arc'), makeCardInstance('second_wind'),
-  ];
-}
+export function buildShot(G, shot, seed, hooks) {
+  const { newRun, draw } = hooks;
+  if (shot === 'start') {
+    G.screen = 'title';
+    G.hasSave = false;
+    draw();
+    return;
+  }
+  newRun('ember', seed);
+  dressRun(G);
+  const rng = makeRng(seed * 31 + 7);
+  G.rng = rng;
 
-export function shotState(name, seed) {
-  const run = freshRun(seed);
-  const state = {
-    screen: 'title', run, combat: null, selected: null, floaters: [],
-    reward: null, shop: null, event: null, busy: false,
-    showDeck: false, muted: true, restChoosing: false, shopRemoving: false,
-  };
-  if (name === 'map') {
-    // Walk a plausible path four floors down so visited/reachable read clearly.
-    let node = run.map.floors[0][1];
-    for (let step = 0; step < 4; step++) {
-      node.visited = true;
-      run.currentNodeId = node.id;
-      run.floor = node.floor;
-      const nextId = node.next[Math.floor(run.rng() * node.next.length)];
-      node = nodeById(run.map, nextId);
-    }
-    run.hp = 54; run.gold = 137;
-    run.deck = grownDeck();
-    run.relics = ['ember_charm', 'blood_ruby'];
-    state.screen = 'map';
-    return state;
+  if (shot === 'play') {
+    G.combat = startCombat(G.run, ['queen', 'wisp'], 'elite', rng);
+    beginPlayerTurn(G.run, G.combat, rng);
+    G.combat.turn = 3;
+    G.combat.energy = 3;
+    G.combat.playerBlock = 5;
+    G.combat.playerStatus.str = 2;
+    const [queen, wisp] = G.combat.foes;
+    queen.hp = 50; queen.maxHp = 86;
+    queen.status.poison = 4; queen.status.vuln = 2;
+    queen.intent = { kind: 'atk', dmg: 15, hits: 1 };
+    wisp.hp = 27; wisp.maxHp = 34;
+    wisp.intent = { kind: 'hex', weak: 1, vuln: 0 };
+    G.combat.hand = [
+      makeCardInstance('venomblade'), makeCardInstance('catalyst'),
+      makeCardInstance('mirror'), makeCardInstance('rage'),
+      makeCardInstance('fangs', true),
+    ];
+    G.combat.drawPile = G.run.deck.slice(0, 13).map((c) => ({ ...c }));
+    G.combat.discard = [];
+    G.screen = 'combat';
+    G.msg = 'The Hollow Queen is <b>Poisoned and Vulnerable</b>. Double the poison, or block the 15?';
+    draw();
+    return;
   }
-  if (name === 'reward') {
-    run.hp = 47; run.gold = 164; run.floor = 4;
-    run.deck = grownDeck();
-    run.relics = ['swift_boots'];
-    state.reward = { gold: 63, cards: ['inferno', 'toxic_cloud', 'leeching_edge'], relic: 'venom_vial' };
-    state.screen = 'reward';
-    return state;
+
+  if (shot === 'deep') {
+    G.run.floor = 13;
+    G.run.hp = 41;
+    G.run.gold = 236;
+    G.run.relics = [RELIC_LIBRARY[0], RELIC_LIBRARY[6], RELIC_LIBRARY[11]];
+    G.run.potions = ['strength', 'heal'];
+    G.combat = startCombat(G.run, ['tyrant'], 'boss', rng);
+    beginPlayerTurn(G.run, G.combat, rng);
+    G.combat.turn = 6;
+    G.combat.energy = 3;
+    G.combat.playerBlock = 9;
+    G.combat.playerStatus.str = 4;
+    G.combat.playerStatus.thorns = 3;
+    const tyrant = G.combat.foes[0];
+    tyrant.hp = 84;
+    tyrant.enraged = true;
+    tyrant.status.str = 3;
+    tyrant.status.poison = 9;
+    tyrant.status.vuln = 1;
+    tyrant.intent = { kind: 'atk', dmg: 22, hits: 1 };
+    G.combat.hand = [
+      makeCardInstance('tyrantbane', true), makeCardInstance('wall'),
+      makeCardInstance('execute'), makeCardInstance('adrenal'),
+      makeCardInstance('storm'),
+    ];
+    G.combat.drawPile = G.run.deck.slice(0, 9).map((c) => ({ ...c }));
+    G.combat.discard = G.run.deck.slice(0, 6).map((c) => ({ ...c }));
+    G.screen = 'combat';
+    G.msg = 'The Tyrant is <b>enraged</b> and winding up 25. Tyrantbane ends this — if you survive the swing.';
+    draw();
+    return;
   }
-  // battle and boss share a dressed-up combat.
-  run.deck = grownDeck();
-  run.floor = name === 'boss' ? 11 : 5;
-  run.hp = name === 'boss' ? 41 : 53;
-  run.gold = name === 'boss' ? 212 : 148;
-  run.relics = name === 'boss' ? ['ember_charm', 'iron_locket', 'blood_ruby'] : ['ember_charm', 'venom_vial'];
-  const combat = startCombat(run, name === 'boss' ? 'boss' : 'elite', run.floor);
-  if (name !== 'boss' && combat.enemies.length === 1) {
-    // Elite shots read better with company: add a wisp beside the elite.
-    const extra = spawnEnemy(run.rng, 'venom_wisp', run.floor);
-    rollIntent(run.rng, extra);
-    combat.enemies.push(extra);
+
+  if (shot === 'end') {
+    G.run.floor = 13;
+    G.run.hp = 38;
+    G.run.gold = 214;
+    G.run.stats = { kills: 21, elites: 3, cardsPlayed: 96, turns: 34 };
+    G.run.deck.push(
+      makeCardInstance('inferno'), makeCardInstance('avatar'),
+      makeCardInstance('deathbloom'),
+    );
+    G.achGot = new Set(['first-blood', 'elite-slayer', 'poisoner', 'tyrant-fall']);
+    G.screen = 'victory';
+    draw();
+    return;
   }
-  combat.turn = name === 'boss' ? 4 : 3;
-  combat.hand = (name === 'boss'
-    ? ['inferno', 'mirror_wall', 'flurry', 'expose', 'deep_breath']
-    : ['cinder_slash', 'venom_dart', 'stone_skin', 'kindled_rage', 'twin_fangs']
-  ).map((id) => makeCardInstance(id));
-  combat.energy = 3;
-  combat.block = 5;
-  combat.strength = 2;
-  combat.enemies[0].hp = Math.floor(combat.enemies[0].maxHp * 0.62);
-  combat.enemies[0].poison = 4;
-  combat.enemies[0].vulnerable = 2;
-  if (combat.enemies[1]) combat.enemies[1].hp = Math.floor(combat.enemies[1].maxHp * 0.8);
-  combat.log = [
-    `${combat.enemies[0].name} is Poisoned and Vulnerable.`,
-    'Strength and Poison will finish this — if you block the intent.',
-  ];
-  state.combat = combat;
-  state.screen = 'combat';
-  return state;
+
+  G.screen = 'title';
+  draw();
 }

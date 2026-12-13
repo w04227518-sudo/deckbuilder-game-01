@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Emberfall Descent — a roguelike deckbuilder</title>
+<meta name="description" content="Descend 12 branching floors, forge a deck from 40 cards, stack poison, strength and thorns, and topple the Ember Tyrant.">
 <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
-<div id="app" aria-label="Emberfall Descent, a roguelike deckbuilder game"></div>
-<p id="status" role="status" aria-live="polite"></p>
+<div id="stage" aria-label="Emberfall Descent, a roguelike deckbuilder game"></div>
+<div id="fx" aria-hidden="true"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
